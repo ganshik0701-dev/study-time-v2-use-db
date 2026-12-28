@@ -25,13 +25,11 @@
 
 - TypeScript `strict`를 사용하고 `any`를 피합니다.
 - 시간 변수에는 단위를 붙입니다. 예: `elapsedMs`, `focusedSeconds`
-- 시간 계산은 `timer/core.ts`에, DB 호출은 `lib/api.ts`에 둡니다.
+- 시간 계산은 `timer/core.ts`에, DB 호출은 `lib/api.ts` 인터페이스 뒤에 둡니다. 저장 기능을 바꾸면 `supabaseApi`와 `demoApi`를 함께 고칩니다.
 - 버그를 고칠 때는 그 버그를 재현하는 테스트를 먼저 추가합니다.
 - DB는 마이그레이션 파일로만 변경하고, 적용한 파일은 수정하지 않습니다.
 
 ## 명령
-
-T01에서 다음 이름으로 만듭니다.
 
 | 명령 | 용도 |
 |---|---|
@@ -41,6 +39,7 @@ T01에서 다음 이름으로 만듭니다.
 | `npm test` | 단위, DB 테스트 |
 | `npm run test:e2e` | 브라우저 테스트 |
 | `npm run build` | 운영 빌드 |
+| `npm run size` | 빌드 후 첫 화면 용량 확인 |
 
 ## PR 확인
 

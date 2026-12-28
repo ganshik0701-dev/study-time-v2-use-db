@@ -14,7 +14,7 @@ PostgreSQL(Supabase) 기준입니다. 아래 SQL이 스키마의 원본이며, �
 ```mermaid
 erDiagram
     AUTH_USERS ||--|| USER_SETTINGS : "설정"
-    AUTH_USERS ||--o{ SUBJECTS : "과목"
+    AUTH_USERS ||--o{ SUBJECTS : "유형"
     AUTH_USERS ||--o{ TIMER_CARDS : "카드"
     AUTH_USERS ||--o{ PLAN_ITEMS : "오늘의 카드"
     AUTH_USERS ||--o{ STUDY_SESSIONS : "공부 기록"
@@ -76,6 +76,7 @@ erDiagram
         int planned_seconds
         int focused_seconds
         bool completed
+        bool stacked
     }
 ```
 
@@ -85,22 +86,23 @@ erDiagram
 첫 로그인 때 트리거가 자동으로 1행을 만듭니다. 기본값 30분/10분은 v1과 같으며, 새 카드와 빠른 시작에 사용합니다.
 `legacy_*`는 v1에서 가져온 누적값입니다. v1에는 날짜가 없으므로 **전체 누적에만** 더하고 일/주/월 통계에는 넣지 않습니다.
 
-### subjects: 과목
-삭제하지 않고 `archived_at`으로 보관 처리합니다. 과목을 없애도 과거 통계가 유지됩니다. 보관하지 않은 과목끼리는 대소문자 구분 없이 이름이 겹칠 수 없습니다.
+### subjects: 유형
+카드의 유형입니다. 과목과 상황을 모두 담습니다. 보관(`archived_at`)하면 지난 통계에 이름이 남고, 삭제하면 카드와 세션의 `subject_id`가 비워져 미분류가 됩니다. 보관하지 않은 유형끼리는 대소문자 구분 없이 이름이 겹칠 수 없습니다.
 
 ### timer_cards: 타이머 카드
 저장해 두고 쓰는 타이머입니다. 시간, 색, 알림음, 알림을 카드마다 따로 저장합니다. 새 카드를 만들 때 `user_settings`의 기본값을 복사하며, 이후 기본값을 바꿔도 기존 카드에는 영향이 없습니다. `note`는 이어할 내용입니다. 보관은 `archived_at`으로 표시하고, 삭제하면 행을 지웁니다.
 
 ### plan_items: 오늘의 카드
 오늘 놓은 카드 1장이 1행입니다. 같은 카드를 세 번 하려면 3행을 만듭니다. 순서는 `position`이 작은 것부터이며, 두 카드 사이로 옮길 때는 두 값의 중간값을 넣어 한 행만 수정합니다.
-끝났는지는 따로 저장하지 않습니다. 연결된 완료 세션이 있으면 쌓인 카드, 없으면 다음 카드입니다.
+끝났는지는 따로 저장하지 않습니다. 연결된 세션 중 `stacked`가 있으면 쌓인 카드, 없으면 예약한 카드입니다. 바로 추가한 카드는 이 표를 거치지 않습니다.
 
 ### study_sessions: 공부 기록
 | 컬럼 | 의미 |
 |---|---|
 | `planned_seconds` | 시작할 때 정한 공부 시간 |
 | `focused_seconds` | 일시정지를 뺀 실제 공부 시간. 60초 이상, 계획 시간 이하 |
-| `completed` | 계획 시간을 다 채웠으면 `true`. **쌓은 카드 1장**으로 셉니다 |
+| `completed` | 계획 시간을 다 채웠으면 `true` |
+| `stacked` | 카드 1장으로 쌓였으면 `true`. 다 채웠거나, 새 카드로 덮었거나, "쌓고 끝내기"를 고른 경우. **장수는 이 값으로 셉니다** |
 
 `card_name`은 공부할 당시의 카드 이름입니다. 카드를 삭제하면 `card_id`는 비워지지만 이름은 남아 기록과 통계에 표시됩니다. 카드 없이 시작했으면 둘 다 비어 있습니다.
 
@@ -151,7 +153,7 @@ create table public.timer_cards (
   archived_at timestamptz,
   created_at timestamptz not null default now(),
   unique (id, user_id),
-  -- (id, user_id)를 함께 참조해 남의 과목을 연결하지 못하게 함
+  -- (id, user_id)를 함께 참조해 남의 유형을 연결하지 못하게 함
   foreign key (subject_id, user_id) references public.subjects (id, user_id)
     on delete set null (subject_id)
 );
@@ -183,10 +185,13 @@ create table public.study_sessions (
   planned_seconds int not null check (planned_seconds between 60 and 10800),
   focused_seconds int not null,
   completed boolean not null,
+  stacked boolean not null,
   created_at timestamptz not null default now(),
   check (card_id is null or card_name is not null),
   check (focused_seconds between 60 and planned_seconds),
   check (completed = (focused_seconds = planned_seconds)),
+  -- 끝까지 채운 카드는 항상 쌓인다. 새 카드로 덮은 카드는 덜 채워도 쌓인다.
+  check (stacked or not completed),
   -- 실제로 흐른 시간보다 오래 공부할 수 없음 (반올림 오차 1초 허용)
   check (extract(epoch from (ended_at - started_at)) + 1 >= focused_seconds),
   foreign key (subject_id, user_id) references public.subjects (id, user_id)
@@ -248,7 +253,7 @@ grant select on public.user_settings to authenticated;
 grant update (timezone, focus_minutes, break_minutes, sound_enabled, notify_enabled,
   legacy_focus_seconds, legacy_session_count) on public.user_settings to authenticated;
 
-grant select on public.subjects to authenticated;
+grant select, delete on public.subjects to authenticated;
 grant insert (name, color) on public.subjects to authenticated;
 grant update (name, color, archived_at) on public.subjects to authenticated;
 
@@ -266,7 +271,7 @@ grant update (position) on public.plan_items to authenticated;
 
 grant select, delete on public.study_sessions to authenticated;
 grant insert (id, subject_id, card_id, plan_item_id, card_name, started_at, ended_at, planned_seconds,
-  focused_seconds, completed) on public.study_sessions to authenticated;
+  focused_seconds, completed, stacked) on public.study_sessions to authenticated;
 grant update (subject_id) on public.study_sessions to authenticated;
 
 -- ========== 통계 함수 ==========
@@ -276,9 +281,9 @@ returns table (today_seconds bigint, today_completed bigint,
 language sql stable security invoker set search_path = '' as $$
   select
     coalesce(sum(s.focused_seconds) filter (where d.is_today), 0)::bigint,
-    count(s.id) filter (where s.completed and d.is_today),
+    count(s.id) filter (where s.stacked and d.is_today),
     (coalesce(sum(s.focused_seconds), 0) + u.legacy_focus_seconds)::bigint,
-    count(s.id) filter (where s.completed) + u.legacy_session_count
+    count(s.id) filter (where s.stacked) + u.legacy_session_count
   from public.user_settings u
   left join public.study_sessions s on s.user_id = u.user_id
   left join lateral (
@@ -301,7 +306,7 @@ begin
     where u.user_id = (select auth.uid());
   return query
     select g.d::date, coalesce(sum(s.focused_seconds), 0)::bigint,
-           count(s.id) filter (where s.completed)
+           count(s.id) filter (where s.stacked)
     from generate_series(p_from::timestamp, p_to::timestamp, interval '1 day') g(d)
     left join public.study_sessions s
       on s.user_id = (select auth.uid())
@@ -323,7 +328,7 @@ begin
     where u.user_id = (select auth.uid());
   return query
     select b.id, b.name, b.color, sum(s.focused_seconds)::bigint,
-           count(s.id) filter (where s.completed)
+           count(s.id) filter (where s.stacked)
     from public.study_sessions s
     left join public.subjects b on b.id = s.subject_id
     where s.user_id = (select auth.uid())
@@ -345,7 +350,7 @@ begin
     where u.user_id = (select auth.uid());
   return query
     select s.card_id, coalesce(c.name, s.card_name), sum(s.focused_seconds)::bigint,
-           count(s.id) filter (where s.completed)
+           count(s.id) filter (where s.stacked)
     from public.study_sessions s
     left join public.timer_cards c on c.id = s.card_id
     where s.user_id = (select auth.uid())

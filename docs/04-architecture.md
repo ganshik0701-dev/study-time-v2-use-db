@@ -58,37 +58,40 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    P["pages: 화면"] --> F["features: 기능별 UI와 훅"]
-    F --> T["timer/core: 순수 계산 함수"]
-    F --> O["sessions/outbox: 미전송 기록"]
-    F --> API["lib/api: Supabase 호출"]
+    P["pages: 화면"] --> S["lib/session: 공통 훅"]
+    S --> E["timer/engine: 타이머와 기록 전송"]
+    E --> C["timer/core: 순수 계산 함수"]
+    E --> O["timer/outbox: 미전송 기록"]
+    S --> API["lib/api: 저장 인터페이스"]
     O --> API
     API --> SB["Supabase"]
+    API --> D["체험 모드: 브라우저 저장"]
 ```
 
 ```text
 src/
-  pages/            로그인, 오늘, 카드, 통계, 설정
-  features/
-    auth/           로그인 상태, 접근 제한
-    timer/          core.ts(계산), useTimer.ts, 알림음, 화면
-    sessions/       outbox.ts, 기록 목록
-    subjects/       과목
-    cards/          타이머 카드
-    plan/           오늘의 카드
-    stats/          통계 조회와 그래프
-    settings/       설정, 기존 기록 가져오기, 계정 삭제
+  App.tsx           로그인 여부에 따른 화면 연결
+  pages/            Login, Today, Cards, Stats, Settings
+  components/       위쪽 메뉴, 창
+  timer/
+    core.ts         시간 계산(순수 함수)
+    store.ts        브라우저 저장과 여러 탭 공유
+    outbox.ts       아직 보내지 못한 기록
+    engine.ts       위 세 가지와 알림, Worker를 연결
   lib/
-    supabase.ts     클라이언트 생성
-    api.ts          모든 DB 호출
-    database.types.ts  Supabase CLI로 생성한 타입
+    api.ts          저장 인터페이스와 오류
+    supabaseApi.ts  운영용 구현
+    demoApi.ts      체험 모드 구현
+    auth.tsx        로그인 상태
+    session.tsx     화면이 쓰는 공통 훅
 supabase/
   migrations/       DB 변경 이력
+tests/              단위, DB 권한, e2e(브라우저)
 ```
 
 **지킬 규칙**
 - `timer/core.ts`에서는 React, 저장소, 네트워크를 사용하지 않습니다.
-- 화면에서 Supabase를 직접 부르지 않고 `lib/api.ts`를 거칩니다.
+- 화면에서 Supabase를 직접 부르지 않고 `lib/api.ts`의 인터페이스를 거칩니다.
 - 서버 데이터는 TanStack Query가 관리합니다. 별도 전역 상태 라이브러리는 쓰지 않습니다.
 
 ## 4. 장애가 났을 때
