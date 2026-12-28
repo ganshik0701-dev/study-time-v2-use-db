@@ -94,12 +94,13 @@ function advance(s, now) {
 }
 
 // 그만하기, 휴식 건너뛰기
-function stop(s, now) {
+function stop(s, now, stack = false) {
   const done = advance(s, now);
   if (done.session || done.state.phase !== 'focus') return { state: IDLE, session: done.session };
   const ms = elapsed(s, now);
   const endedAt = Math.max(now, s.startedAt + ms); // PC 시계가 뒤로 바뀐 경우 대비
-  return { state: IDLE, session: ms >= 60000 ? toSession(s, ms, endedAt) : null };
+  return { state: IDLE, session: ms >= 60000
+    ? { ...toSession(s, ms, endedAt), stacked: stack || ms >= s.plannedMs } : null };
 }
 ```
 
@@ -108,8 +109,7 @@ function stop(s, now) {
 ```js
 // 지금 카드를 덮고 새 카드를 시작한다. 덮인 카드는 사용한 시간만큼 쌓인다.
 function cover(s, next, now) {
-  const { session } = stop(s, now);
-  return { state: next, session: session && { ...session, stacked: true } };
+  return { state: next, session: stop(s, now, true).session };
 }
 ```
 
@@ -122,11 +122,12 @@ function cover(s, next, now) {
 | 공부 시간을 다 채움 | +1장 | + 카드의 공부 시간 |
 | 60초 이상 하고 새 카드로 덮음 | +1장 | + 실제 공부한 시간 |
 | 60초 미만에 새 카드로 덮음 | 그대로 | 그대로 |
-| 60초 이상 하고 그만둠 | 그대로 | + 실제 공부한 시간 |
+| 60초 이상 하고 "쌓고 끝내기" | +1장 | + 실제 공부한 시간 |
+| 60초 이상 하고 "쌓지 않고 그만하기" | 그대로 | + 실제 공부한 시간 |
 | 60초 미만에 그만둠 | 그대로 | 그대로 |
 | 휴식을 건너뜀 | 그대로 | 그대로 |
 
-예약했던 카드를 그만두면 처음 시간으로 되돌려 맨 앞에 남깁니다. 다시 시작하거나 뺄 수 있습니다. 진행 중인 카드의 시간은 끝나거나 그만둘 때 더합니다.
+예약했던 카드를 쌓지 않고 그만두면 처음 시간으로 되돌려 맨 앞에 남깁니다. 다시 시작하거나 뺄 수 있습니다. 진행 중인 카드의 시간은 끝나거나 그만둘 때 더합니다.
 
 카드의 시간을 바꾸거나 카드를 삭제해도 **진행 중인 타이머는 시작할 때의 값으로 계속됩니다.**
 

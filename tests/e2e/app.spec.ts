@@ -53,20 +53,30 @@ test('E-02 E-08 E-09 카드를 놓고 끝내면 쌓이고 다음 카드가 나�
   await expect(page.getByRole('heading', { name: '0장, 0분' })).toBeVisible();
 });
 
-test('중간에 그만두면 시간만 기록하고 카드는 남는다', async ({ page }) => {
+test('E-14 중간에 그만둘 때 쌓을지 고른다', async ({ page }) => {
   await start(page);
   await place(page, '수학 문제풀이');
   await page.getByRole('button', { name: '시작', exact: true }).click();
   await page.clock.runFor(30_000);
   await page.getByRole('button', { name: '그만하기' }).click();
-  await expect(page.getByText('1분이 안 돼 기록되지 않아요.')).toBeVisible();
-  await page.getByRole('button', { name: '취소' }).click();
+  await expect(page.getByText(/1분이 안 돼 기록되지 않고/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '쌓고 끝내기' })).toHaveCount(0);
+  await page.getByRole('button', { name: '계속 공부하기' }).click();
   await minutes(page, 12);
   await page.getByRole('button', { name: '그만하기' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '그만하기' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '쌓지 않고 그만하기' }).click();
   await expect(pile(page)).toContainText('0장');
   await expect(pile(page)).toContainText('12분');
-  await expect(page.getByRole('button', { name: '시작', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '수학 문제풀이' })).toBeVisible();
+
+  // E-14 쌓고 끝내면 장수가 늘고 예약에서 빠진다.
+  await page.getByRole('button', { name: '시작', exact: true }).click();
+  await minutes(page, 5);
+  await page.getByRole('button', { name: '그만하기' }).click();
+  await page.getByRole('button', { name: '쌓고 끝내기' }).click();
+  await expect(pile(page)).toContainText('1장');
+  await expect(pile(page)).toContainText('17분');
+  await expect(page.getByRole('button', { name: /카드 놓기/ })).toBeVisible();
 });
 
 test('새로고침과 절전 뒤에도 이어지고, 두 탭이 함께 움직인다', async ({ page, context }) => {

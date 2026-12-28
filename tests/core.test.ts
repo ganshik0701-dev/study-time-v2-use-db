@@ -84,6 +84,13 @@ describe('타이머 계산', () => {
       expect(cover(IDLE, next(T), T).session).toBeNull();
     });
 
+    it('T-14 그만할 때 쌓기를 고르면 1장이 되고, 1분 미만은 고를 수 없다', () => {
+      expect(stop(begin(), T + 12 * MIN, true)).toMatchObject({
+        state: IDLE, session: { focused_seconds: 720, completed: false, stacked: true },
+      });
+      expect(stop(begin(), T + 59_000, true).session).toBeNull();
+    });
+
     it('그만하기는 시간만 남기고 쌓지 않는다', () => {
       expect(stop(begin(), T + 12 * MIN).session).toMatchObject({ focused_seconds: 720, stacked: false });
     });

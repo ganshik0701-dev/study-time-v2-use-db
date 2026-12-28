@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CardEditor } from '../components/CardEditor';
-import { Confirm, Cross, Dialog } from '../components/Dialog';
+import { Cross, Dialog } from '../components/Dialog';
 import {
   NO_TYPE_SYMBOL, cardById, symbolOf, useCards, useEngine, useNow, useSave, useSettings, useSubjects, useTimer, useToday,
 } from '../lib/session';
@@ -104,21 +104,27 @@ function NoteEditor({ card }: { card: Card }) {
   );
 }
 
-function StopConfirm({ timer, onClose }: { timer: ActiveTimer; onClose(): void }) {
+function StopDialog({ timer, onClose }: { timer: ActiveTimer; onClose(): void }) {
   const engine = useEngine();
   const ms = elapsed(timer, useNow());
+  const end = (stack: boolean) => {
+    engine.stop(stack);
+    onClose();
+  };
+  const enough = ms >= MIN_SESSION_MS;
   return (
-    <Confirm
-      title="그만할까요?"
-      text={
-        ms >= MIN_SESSION_MS
-          ? `${formatDuration(ms / 1000)}은 기록되지만 카드는 쌓이지 않아요.`
-          : '1분이 안 돼 기록되지 않아요.'
-      }
-      action="그만하기"
-      onConfirm={engine.stop}
-      onClose={onClose}
-    />
+    <Dialog title="여기까지 할까요?" onClose={onClose}>
+      <p className="lead">
+        {enough
+          ? `지금까지 ${formatDuration(ms / 1000)} 공부했어요. 어느 쪽을 골라도 공부 시간은 기록돼요.`
+          : '1분이 안 돼 기록되지 않고, 카드도 쌓이지 않아요.'}
+      </p>
+      <div className="choices">
+        {enough && <button type="button" className="btn primary" onClick={() => end(true)}>쌓고 끝내기</button>}
+        <button type="button" className="btn" onClick={() => end(false)}>{enough ? '쌓지 않고 그만하기' : '그만하기'}</button>
+        <button type="button" className="btn small" onClick={onClose}>계속 공부하기</button>
+      </div>
+    </Dialog>
   );
 }
 
@@ -226,7 +232,7 @@ export function Today() {
               {active ? (
                 <>
                   <button type="button" className="btn primary" onClick={engine.toggle}>{active.running ? '일시정지' : '이어서 하기'}</button>
-                  <button type="button" className="btn" onClick={isBreak ? engine.stop : () => setStopping(true)}>{isBreak ? '건너뛰기' : '그만하기'}</button>
+                  <button type="button" className="btn" onClick={() => (isBreak ? engine.stop() : setStopping(true))}>{isBreak ? '건너뛰기' : '그만하기'}</button>
                 </>
               ) : (
                 <>
@@ -312,7 +318,7 @@ export function Today() {
           onClose={() => setCreating(null)}
         />
       )}
-      {stopping && active?.phase === 'focus' && <StopConfirm timer={active} onClose={() => setStopping(false)} />}
+      {stopping && active?.phase === 'focus' && <StopDialog timer={active} onClose={() => setStopping(false)} />}
     </div>
   );
 }

@@ -95,19 +95,20 @@ export function advance(state: TimerState, now: number): Step {
   return { state: s, session, ended };
 }
 
-/** 그만하기, 휴식 건너뛰기 */
-export function stop(state: TimerState, now: number): Step {
+/** 그만하기, 휴식 건너뛰기. stack이면 덜 채웠어도 카드 1장으로 쌓는다. */
+export function stop(state: TimerState, now: number, stack = false): Step {
   const step = advance(state, now);
   if (step.session || step.state.phase !== 'focus') return { ...step, state: IDLE };
   const s = step.state;
   const ms = elapsed(s, now);
   // PC 시계가 뒤로 바뀌어도 종료 시각이 공부한 시간보다 앞서지 않게 한다.
   const endedAt = Math.max(now, s.startedAt + ms);
-  return { state: IDLE, session: ms >= MIN_SESSION_MS ? toSession(s, ms, endedAt) : null, ended: null };
+  if (ms < MIN_SESSION_MS) return { state: IDLE, session: null, ended: null };
+  const session = toSession(s, ms, endedAt);
+  return { state: IDLE, session: { ...session, stacked: stack || session.completed }, ended: null };
 }
 
 /** 지금 카드를 덮고 새 카드를 시작한다. 덮인 카드는 사용한 시간만큼 쌓인다. */
 export function cover(state: TimerState, next: ActiveTimer, now: number): Step {
-  const { session } = stop(state, now);
-  return { state: next, session: session && { ...session, stacked: true }, ended: null };
+  return { state: next, session: stop(state, now, true).session, ended: null };
 }

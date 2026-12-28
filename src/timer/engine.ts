@@ -73,9 +73,9 @@ export function createEngine(userId: string, api: Api, onSaved: () => Promise<vo
       now = Date.now();
       store.update((s) => (s.phase === 'idle' ? s : toggle(s, now)));
     },
-    stop() {
+    stop(stack = false) {
       now = Date.now();
-      store.update((s) => stop(s, now));
+      store.update((s) => stop(s, now, stack));
     },
 
     /** 화면이 열려 있는 동안 실행한다. */

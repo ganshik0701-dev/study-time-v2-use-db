@@ -237,3 +237,4 @@ small { font-size: 14px; font-weight: 500; }
 .now { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: min(388px, 100%); min-height: 58px; margin-left: 252px; background: var(--ink); color: #fff; font-size: 18px; font-weight: 900; }
 .types .icon-btn { width: 49px; height: 49px; }
 @media (max-width: 1100px) { .now { margin-left: 0; } }
+.choices { display: grid; gap: 12px; }
