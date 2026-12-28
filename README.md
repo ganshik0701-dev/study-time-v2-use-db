@@ -2,7 +2,7 @@
 
 구글 로그인과 DB 저장을 지원하는 뽀모도로 타이머입니다. [v1](https://github.com/ganshik0701-dev/study-time)을 다시 만든 버전입니다.
 
-> **현재 상태:** 설계 완료, 개발 전. 다음 작업은 [T01 프로젝트 초기화](docs/02-development-dag.md)입니다.
+> **현재 상태:** 체험 모드로 1차 기능을 사용할 수 있습니다. 실제 Supabase와 구글 로그인 연결(T03, T06), 웹 배포, Microsoft Store 출시가 남아 있습니다.
 
 ## 1차 기능
 
@@ -15,7 +15,7 @@
 
 ## 기술
 
-React, Vite, TypeScript, styled-components / Supabase / Cloudflare Pages
+React, Vite, TypeScript / Supabase / Cloudflare Pages
 
 ## 문서
 
@@ -36,13 +36,14 @@ React, Vite, TypeScript, styled-components / Supabase / Cloudflare Pages
 
 ## 실행 방법
 
-T01이 끝난 뒤 사용할 수 있습니다.
+Node.js 22 이상이 필요합니다.
 
 ```bash
 npm install
-cp .env.example .env.local   # 개발용 Supabase 값 입력
 npm run dev
 ```
+
+이대로 실행하면 이 브라우저에만 저장하는 **체험 모드**입니다. 로그인과 DB를 쓰려면 `.env.example`을 `.env.local`로 복사하고 값을 입력합니다.
 
 | 환경변수 | 설명 |
 |---|---|

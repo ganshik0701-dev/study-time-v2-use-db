@@ -50,25 +50,25 @@
 
 ## 5. 브라우저 보안 헤더
 
-`public/_headers` 파일로 설정합니다.
+빌드할 때 `vite.config.ts`가 `dist/_headers` 파일을 만듭니다.
 
 ```text
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://<project-ref>.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://<project-ref>.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 ```
 
-- `'unsafe-inline'`은 styled-components 때문에 **스타일에만** 허용합니다.
+- `'unsafe-inline'`은 카드 색과 기울기를 화면에서 정하기 때문에 **스타일에만** 허용합니다.
 - Pretendard 글꼴은 외부 CDN 대신 앱에 포함합니다. 오프라인에서도 동작합니다.
-- 미리보기와 운영의 Supabase 주소가 다르므로 `<project-ref>`는 빌드할 때 채웁니다.
+- 미리보기와 운영의 Supabase 주소가 다르므로 `VITE_SUPABASE_URL` 환경변수에서 가져옵니다.
 - 과목명, 카드 이름, 메모는 React의 기본 출력으로만 표시하고 `dangerouslySetInnerHTML`을 쓰지 않습니다.
 
 ## 6. 개인정보
 
 | 항목 | 내용 |
 |---|---|
-| 수집 | 구글 계정의 이메일, 이름, 프로필 사진 주소, 공부 기록, 카드, 놓은 카드 |
+| 수집 | 구글 계정의 이메일, 이름, 프로필 사진 주소(화면에는 표시하지 않음), 공부 기록, 카드, 놓은 카드 |
 | 목적 | 로그인과 본인 기록 제공 |
 | 보관 | 계정을 삭제할 때까지 |
 | 삭제 | 설정 화면에서 직접 삭제. 백업본은 [배포 계획](03-deployment.md)의 보관 기간 후 삭제 |
