@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { CardEditor } from '../components/CardEditor';
 import { Confirm, Cross, Dialog } from '../components/Dialog';
 import {
-  TRIANGLE, cardById, symbolOf, useCards, useEngine, useNow, useSave, useSettings, useSubjects, useTimer, useToday,
+  NO_TYPE_SYMBOL, cardById, symbolOf, useCards, useEngine, useNow, useSave, useSettings, useSubjects, useTimer, useToday,
 } from '../lib/session';
+import { newCard } from '../lib/cards';
 import { formatClock, formatDuration } from '../lib/time';
 import type { Card, PlanItem } from '../lib/types';
 import { MIN_SESSION_MS, elapsed, remaining, type ActiveTimer } from '../timer/core';
@@ -33,12 +34,37 @@ function Clock({ timer }: { timer: ActiveTimer }) {
   );
 }
 
-function Picker({ onPick, onQuick, onClose }: { onPick(card: Card): void; onQuick?: () => void; onClose(): void }) {
+/** now: 지금 카드를 덮고 바로 시작, later: 예약 */
+type PickMode = 'now' | 'later';
+
+function CoverNotice({ timer }: { timer: ActiveTimer }) {
+  const ms = elapsed(timer, useNow());
+  const name = timer.cardName ?? '빠른 시작';
+  return (
+    <p className="lead">
+      {ms >= MIN_SESSION_MS
+        ? `고르면 ‘${name}’은 ${formatDuration(ms / 1000)} 공부한 카드로 쌓이고, 새 카드가 바로 시작돼요.`
+        : `고르면 새 카드가 바로 시작돼요. ‘${name}’은 1분이 안 돼 쌓이지 않아요.`}
+    </p>
+  );
+}
+
+interface PickerProps {
+  mode: PickMode;
+  timer: ActiveTimer | null;
+  onPick(card: Card): void;
+  onQuick?: () => void;
+  onNew(): void;
+  onClose(): void;
+}
+
+function Picker({ mode, timer, onPick, onQuick, onNew, onClose }: PickerProps) {
   const { data: cards = [] } = useCards();
   const { data: subjects = [] } = useSubjects();
   const { data: settings } = useSettings();
   return (
-    <Dialog title="어떤 카드를 놓을까요?" wide onClose={onClose}>
+    <Dialog title={mode === 'now' ? '바로 시작할 카드' : '예약할 카드'} wide onClose={onClose}>
+      {mode === 'now' && timer?.phase === 'focus' && <CoverNotice timer={timer} />}
       <div className="picker">
         {cards.filter((c) => !c.archived_at).map((c) => (
           <button key={c.id} type="button" className="mini" style={{ background: c.color }} onClick={() => onPick(c)}>
@@ -48,11 +74,11 @@ function Picker({ onPick, onQuick, onClose }: { onPick(card: Card): void; onQuic
         ))}
         {onQuick && settings && (
           <button type="button" className="mini" onClick={onQuick}>
-            <Corner minutes={settings.focus_minutes} symbol={TRIANGLE} />
+            <Corner minutes={settings.focus_minutes} symbol={NO_TYPE_SYMBOL} />
             <span><b>빠른 시작</b><small>카드 없이 바로 시작</small></span>
           </button>
         )}
-        <Link to="/cards?new=1" className="mini dashed">새 카드 만들기</Link>
+        <button type="button" className="mini dashed" onClick={onNew}>새 카드 만들기</button>
       </div>
     </Dialog>
   );
@@ -104,7 +130,8 @@ export function Today() {
   const { data: subjects = [] } = useSubjects();
   const { data: settings } = useSettings();
   const { today, ready, error, items, waiting, pile, seconds } = useToday();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<PickMode | null>(null);
+  const [creating, setCreating] = useState<PickMode | null>(null);
   const [stopping, setStopping] = useState(false);
 
   const active = timer.phase === 'idle' ? null : timer;
@@ -115,17 +142,18 @@ export function Today() {
   const activeCard = cardById(cards, active?.cardId ?? null);
 
   const back = pile.slice(-FAN_MAX);
-  const step = back.length ? Math.min(11, 56 / back.length) : 0;
+  const step = back.length ? Math.min(11, 46 / back.length) : 0;
 
-  const pick = (card: Card) => {
-    setPicking(false);
+  const pick = (card: Card, mode: PickMode) => {
+    setPicking(null);
+    if (mode === 'now') return engine.startNow(card);
     const last = items.at(-1)?.position ?? 0;
     void save((api) => api.addPlan(card.id, today, last + 1));
   };
   const quick = () => {
     if (!settings) return;
-    setPicking(false);
-    engine.start({ ...settings, id: null, name: null, subject_id: null, color: WHITE }, null);
+    setPicking(null);
+    engine.startNow({ ...settings, id: null, name: null, subject_id: null, color: WHITE });
   };
   const moveUp = (item: PlanItem) => {
     const i = waiting.indexOf(item);
@@ -147,7 +175,7 @@ export function Today() {
     : nextCard
       ? {
           color: nextCard.color, minutes: nextCard.focus_minutes, symbol: symbolOf(nextCard.subject_id, subjects),
-          name: nextCard.name, memo: nextCard.note ? `이어서: ${nextCard.note}` : '', status: '다음 카드',
+          name: nextCard.name, memo: nextCard.note ? `이어서: ${nextCard.note}` : '', status: '예약한 카드',
         }
       : null;
 
@@ -186,10 +214,10 @@ export function Today() {
               <span className="memo">{front.memo}</span>
             </article>
           ) : (
-            <button type="button" className="pcard front slot" onClick={() => setPicking(true)} disabled={!ready && !error}>
+            <button type="button" className="pcard front slot" onClick={() => setPicking('now')} disabled={!ready && !error}>
               <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="7" aria-hidden="true"><path d="M32 8v48M8 32h48" /></svg>
               카드 놓기
-              <small>만들어 둔 카드에서 골라요</small>
+              <small>고르면 바로 시작해요</small>
             </button>
           )}
 
@@ -209,6 +237,12 @@ export function Today() {
             </div>
           )}
         </div>
+        {front && (
+          <button type="button" className="btn now" onClick={() => setPicking('now')}>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="3.4" aria-hidden="true"><path d="M9 2v14M2 9h14" /></svg>
+            카드 바로 추가
+          </button>
+        )}
         {isBreak && activeCard && <NoteEditor key={active.sessionId} card={activeCard} />}
       </section>
 
@@ -229,7 +263,7 @@ export function Today() {
 
         <section aria-labelledby="next">
           <div className="row between">
-            <h2 id="next">다음 카드</h2>
+            <h2 id="next">예약한 카드</h2>
             <span>
               {queue.length
                 ? `${queue.length}장 · ${formatDuration(queue.reduce((a, p) => a + (cardById(cards, p.card_id)?.focus_minutes ?? 0) * 60, 0))}`
@@ -254,12 +288,30 @@ export function Today() {
               );
             })}
           </ul>
-          <button type="button" className="add" onClick={() => setPicking(true)}>카드 추가</button>
+          <button type="button" className="add" onClick={() => setPicking('later')}>카드 예약</button>
           {error && <p className="error">카드를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>}
         </section>
       </aside>
 
-      {picking && <Picker onPick={pick} onQuick={active ? undefined : quick} onClose={() => setPicking(false)} />}
+      {picking && (
+        <Picker
+          mode={picking}
+          timer={active}
+          onPick={(card) => pick(card, picking)}
+          onQuick={picking === 'now' ? quick : undefined}
+          onNew={() => { setCreating(picking); setPicking(null); }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {creating && settings && (
+        <CardEditor
+          card={null}
+          initial={newCard(settings)}
+          subjects={subjects}
+          onCreated={(card) => pick(card, creating)}
+          onClose={() => setCreating(null)}
+        />
+      )}
       {stopping && active?.phase === 'focus' && <StopConfirm timer={active} onClose={() => setStopping(false)} />}
     </div>
   );

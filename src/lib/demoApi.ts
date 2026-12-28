@@ -16,8 +16,9 @@ const KEY = 'st2.demo';
 function seed(timezone: string): Data {
   const math: Subject = { id: crypto.randomUUID(), name: '수학', color: '#8FD3FF', archived_at: null };
   const eng: Subject = { id: crypto.randomUUID(), name: '영어', color: '#FFB8D2', archived_at: null };
-  const card = (name: string, subject: Subject | null, focus: number, rest: number, color: string): Card => ({
-    id: crypto.randomUUID(), name, subject_id: subject?.id ?? null, focus_minutes: focus, break_minutes: rest,
+  const situation: Subject = { id: crypto.randomUUID(), name: '상황', color: '#9BE3B4', archived_at: null };
+  const card = (name: string, subject: Subject, focus: number, rest: number, color: string): Card => ({
+    id: crypto.randomUUID(), name, subject_id: subject.id, focus_minutes: focus, break_minutes: rest,
     color, sound_enabled: true, notify_enabled: false, note: '', archived_at: null,
   });
   return {
@@ -25,11 +26,11 @@ function seed(timezone: string): Data {
       timezone, focus_minutes: 30, break_minutes: 10, sound_enabled: true, notify_enabled: false,
       legacy_focus_seconds: 0, legacy_session_count: 0,
     },
-    subjects: [math, eng],
+    subjects: [math, eng, situation],
     cards: [
       card('수학 문제풀이', math, 40, 10, '#8FD3FF'),
       card('영어 단어', eng, 25, 5, '#FFB8D2'),
-      card('이동 중 복습', null, 15, 5, '#9BE3B4'),
+      card('이동 중 복습', situation, 15, 5, '#9BE3B4'),
     ],
     plan: [],
     sessions: [],
@@ -39,7 +40,11 @@ function seed(timezone: string): Data {
 export function demoApi(storage: Storage, timezone: string): Api {
   const read = (): Data => {
     const saved = storage.getItem(KEY);
-    if (saved) return JSON.parse(saved) as Data;
+    if (saved) {
+      const data = JSON.parse(saved) as Data;
+      for (const s of data.sessions) s.stacked ??= s.completed;
+      return data;
+    }
     const data = seed(timezone);
     storage.setItem(KEY, JSON.stringify(data));
     return data;
@@ -64,7 +69,7 @@ export function demoApi(storage: Storage, timezone: string): Api {
       const id = JSON.stringify([k.id, k.name]);
       const row = map.get(id) ?? { ...k, focus_seconds: 0, completed_count: 0 };
       row.focus_seconds += s.focused_seconds;
-      row.completed_count += Number(s.completed);
+      row.completed_count += Number(s.stacked);
       map.set(id, row);
     }
     return [...map.values()].sort((a, b) => b.focus_seconds - a.focus_seconds);
@@ -86,6 +91,11 @@ export function demoApi(storage: Storage, timezone: string): Api {
         checkName(d, name);
         d.subjects.push({ id: crypto.randomUUID(), name, color, archived_at: null });
       }),
+    deleteSubject: (id) =>
+      write((d) => {
+        d.subjects = d.subjects.filter((s) => s.id !== id);
+        for (const row of [...d.cards, ...d.sessions]) if (row.subject_id === id) row.subject_id = null;
+      }),
     updateSubject: (id, patch) =>
       write((d) => {
         if (patch.name) checkName(d, patch.name, id);
@@ -93,7 +103,11 @@ export function demoApi(storage: Storage, timezone: string): Api {
       }),
 
     listCards: async () => read().cards,
-    addCard: (input) => write((d) => void d.cards.push({ ...input, id: crypto.randomUUID(), archived_at: null })),
+    async addCard(input) {
+      const card: Card = { ...input, id: crypto.randomUUID(), archived_at: null };
+      await write((d) => void d.cards.push(card));
+      return card;
+    },
     updateCard: (id, patch) => write((d) => patchById(d.cards, id, patch)),
     deleteCard: (id) =>
       write((d) => {
@@ -127,7 +141,7 @@ export function demoApi(storage: Storage, timezone: string): Api {
       const today = zonedDate(Date.now(), d.settings.timezone);
       const sum = (list: Session[]) => ({
         seconds: list.reduce((a, s) => a + s.focused_seconds, 0),
-        completed: list.filter((s) => s.completed).length,
+        completed: list.filter((s) => s.stacked).length,
       });
       const t = sum(between(d, today, today));
       const all = sum(d.sessions);
@@ -146,7 +160,7 @@ export function demoApi(storage: Storage, timezone: string): Api {
         rows.push({
           day,
           focus_seconds: list.reduce((a, s) => a + s.focused_seconds, 0),
-          completed_count: list.filter((s) => s.completed).length,
+          completed_count: list.filter((s) => s.stacked).length,
         });
       }
       return rows;

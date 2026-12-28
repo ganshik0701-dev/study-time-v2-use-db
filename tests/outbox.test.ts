@@ -9,7 +9,7 @@ import { memoryStorage } from './helpers';
 const session = (id: string): Session => ({
   id, subject_id: 's', card_id: 'c', card_name: '수학', plan_item_id: 'p',
   started_at: '2026-12-28T01:00:00Z', ended_at: '2026-12-28T01:30:00Z',
-  planned_seconds: 1800, focused_seconds: 1800, completed: true,
+  planned_seconds: 1800, focused_seconds: 1800, completed: true, stacked: true,
 });
 const withSave = (saveSession: Api['saveSession']) => ({ saveSession }) as Api;
 

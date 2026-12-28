@@ -1,6 +1,6 @@
 import type { Api } from '../lib/api';
 import { alertEnd, prepareSound } from './alerts';
-import { start, stop, toggle, type StartCard } from './core';
+import { cover, start, stop, toggle, type StartCard } from './core';
 import { enqueue, flush, readOutbox, type Pending } from './outbox';
 import { TimerStore } from './store';
 import TickerWorker from './ticker.worker?worker';
@@ -61,6 +61,12 @@ export function createEngine(userId: string, api: Api, onSaved: () => Promise<vo
       prepareSound();
       now = Date.now();
       store.update((s) => (s.phase === 'idle' ? start(card, planItemId, crypto.randomUUID(), now) : s));
+    },
+    /** 예약보다 먼저, 지금 카드를 덮고 바로 시작한다. */
+    startNow(card: StartCard) {
+      prepareSound();
+      now = Date.now();
+      store.update((s) => cover(s, start(card, null, crypto.randomUUID(), now), now));
     },
     toggle() {
       prepareSound();

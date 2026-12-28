@@ -85,7 +85,10 @@ export function Layout() {
       {!online && <p className="notice">오프라인이에요. 공부 기록은 연결되면 저장돼요.</p>}
       <main className="wrap page"><Outlet /></main>
       <div className="toast-area" aria-live="polite">
-        {toast && <div key={toast.id} className={toast.error ? 'toast error' : 'toast'}>{toast.text}</div>}
+        {/* popover로 띄워 열린 창 위에도 보이게 한다. */}
+        {toast && (
+          <div key={toast.id} popover="manual" ref={(el) => el?.showPopover()} className={toast.error ? 'toast error' : 'toast'}>{toast.text}</div>
+        )}
       </div>
     </>
   );

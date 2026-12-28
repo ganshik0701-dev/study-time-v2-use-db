@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IDLE, advance, elapsed, start, stop, toggle, type ActiveTimer } from '../src/timer/core';
+import { IDLE, advance, cover, elapsed, start, stop, toggle, type ActiveTimer } from '../src/timer/core';
 
 const MIN = 60_000;
 const T = Date.parse('2026-12-28T01:00:00Z');
@@ -60,6 +60,33 @@ describe('타이머 계산', () => {
   it('PC 시계가 뒤로 가도 종료 시각이 올바르다', () => {
     const paused = toggle(begin(), T + 5 * MIN);
     expect(Date.parse(stop(paused, T - 60 * MIN).session!.ended_at)).toBe(T + 5 * MIN);
+  });
+
+  describe('T-13 새 카드로 덮기', () => {
+    const next = (now: number) => start({ ...card, id: 'n', name: '영어' }, null, 'next', now);
+
+    it('사용한 시간만큼 카드 1장으로 쌓고 새 카드를 시작한다', () => {
+      const now = T + 12 * MIN;
+      const r = cover(begin(), next(now), now);
+      expect(r.session).toMatchObject({ id: 'id', focused_seconds: 720, completed: false, stacked: true });
+      expect(r.state).toMatchObject({ sessionId: 'next', cardName: '영어', running: true });
+    });
+
+    it('정지한 카드도 덮을 수 있고, 1분 미만은 쌓지 않는다', () => {
+      const paused = toggle(begin(), T + 5 * MIN);
+      expect(cover(paused, next(T + 50 * MIN), T + 50 * MIN).session).toMatchObject({ focused_seconds: 300, stacked: true });
+      expect(cover(begin(), next(T + 59_000), T + 59_000).session).toBeNull();
+    });
+
+    it('휴식이나 대기 중에는 기록을 더하지 않는다', () => {
+      const brk = advance(begin(), T + 31 * MIN).state;
+      expect(cover(brk, next(T + 32 * MIN), T + 32 * MIN).session).toBeNull();
+      expect(cover(IDLE, next(T), T).session).toBeNull();
+    });
+
+    it('그만하기는 시간만 남기고 쌓지 않는다', () => {
+      expect(stop(begin(), T + 12 * MIN).session).toMatchObject({ focused_seconds: 720, stacked: false });
+    });
   });
 
   it('정지 상태에서는 시간이 끝나지 않는다', () => {

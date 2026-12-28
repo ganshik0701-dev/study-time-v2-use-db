@@ -39,7 +39,10 @@ export interface PlanItem {
   position: number;
 }
 
-/** 공부 1회의 기록. 끝까지 채우면(completed) 카드 1장으로 쌓인다. */
+/**
+ * 공부 1회의 기록.
+ * completed: 계획 시간을 다 채움. stacked: 카드 1장으로 쌓임(다 채웠거나 새 카드로 덮음)
+ */
 export interface Session {
   id: string;
   subject_id: string | null;
@@ -51,6 +54,7 @@ export interface Session {
   planned_seconds: number;
   focused_seconds: number;
   completed: boolean;
+  stacked: boolean;
 }
 
 export interface Summary {

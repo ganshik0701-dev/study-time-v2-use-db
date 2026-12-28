@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Confirm, Dialog } from '../components/Dialog';
+import { TypeEditor } from '../components/TypeEditor';
 import { errorMessage } from '../lib/api';
 import { isDemo, useAuth } from '../lib/auth';
 import { useApi, useEngine, useSave, useSettings, useSubjects } from '../lib/session';
 import { clampInt } from '../lib/time';
 import { toast } from '../lib/toast';
-import type { Settings as SettingsRow } from '../lib/types';
+import type { Settings as SettingsRow, Subject } from '../lib/types';
 import { askNotification } from '../timer/alerts';
 
 const ZONES = [
@@ -13,7 +14,6 @@ const ZONES = [
   ['Europe/London', '런던'], ['Europe/Paris', '파리'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'],
   ['Australia/Sydney', '시드니'],
 ] as const;
-const SUBJECT_COLORS = ['#8FD3FF', '#FFB8D2', '#CDB9FF', '#FFB672', '#9BE3B4', '#FFD93B'];
 
 function Defaults({ settings }: { settings: SettingsRow }) {
   const save = useSave();
@@ -59,52 +59,30 @@ function Defaults({ settings }: { settings: SettingsRow }) {
   );
 }
 
-function Subjects() {
+function Types() {
   const save = useSave();
   const { data: subjects = [] } = useSubjects();
-  const [name, setName] = useState('');
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const active = subjects.filter((s) => !s.archived_at);
-  const archived = subjects.filter((s) => s.archived_at);
+  const [editing, setEditing] = useState<Subject | 'new' | null>(null);
   return (
     <section className="box sky">
-      <h2>과목</h2>
+      <h2>카드 유형</h2>
       <div>
-        {active.map((s) => (
+        {subjects.filter((s) => !s.archived_at).map((s) => (
           <div key={s.id} className="row">
             <span className="dot" style={{ background: s.color }} />
             <b className="grow">{s.name}</b>
-            <button type="button" className="btn small" aria-label={`${s.name} 수정`} onClick={() => setEditing({ id: s.id, name: s.name })}>수정</button>
-            <button type="button" className="btn small" aria-label={`${s.name} 보관`} onClick={() => void save((api) => api.updateSubject(s.id, { archived_at: new Date().toISOString() }), '과목을 보관했어요.')}>보관</button>
+            <button type="button" className="btn small" aria-label={`${s.name} 수정·삭제`} onClick={() => setEditing(s)}>수정·삭제</button>
           </div>
         ))}
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const value = name.trim();
-            if (value) void save((api) => api.addSubject(value, SUBJECT_COLORS[subjects.length % SUBJECT_COLORS.length]!), '과목을 추가했어요.').then((ok) => ok && setName(''));
-          }}
-        >
-          <input className="grow" aria-label="새 과목 이름" value={name} maxLength={40} placeholder="새 과목 이름" onChange={(e) => setName(e.target.value)} />
-          <button type="submit" className="btn small strong">추가</button>
-        </form>
-        {archived.map((s) => (
+        <button type="button" className="add" onClick={() => setEditing('new')}>유형 추가</button>
+        {subjects.filter((s) => s.archived_at).map((s) => (
           <div key={s.id} className="row">
             <span className="grow">{s.name} (보관됨)</span>
             <button type="button" className="btn small" aria-label={`${s.name} 다시 사용`} onClick={() => void save((api) => api.updateSubject(s.id, { archived_at: null }))}>다시 사용</button>
           </div>
         ))}
-        <p className="hint">과목을 보관해도 지난 통계는 그대로 남아요.</p>
       </div>
-      {editing && (
-        <Dialog title="과목 이름" color="#8FD3FF" onClose={() => setEditing(null)}>
-          <form className="form" onSubmit={(e) => { e.preventDefault(); const value = editing.name.trim(); if (value) void save((api) => api.updateSubject(editing.id, { name: value })).then((ok) => ok && setEditing(null)); }}>
-            <label>이름<input autoFocus value={editing.name} maxLength={40} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-            <button type="submit" className="btn primary">저장</button>
-          </form>
-        </Dialog>
-      )}
+      {editing && <TypeEditor type={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </section>
   );
 }
@@ -197,7 +175,7 @@ export function Settings() {
       {error && <p className="error">설정을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>}
       <div className="boxes">
         {settings && <Defaults settings={settings} />}
-        <Subjects />
+        <Types />
         {settings && <Import settings={settings} />}
         <Account />
       </div>

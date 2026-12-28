@@ -89,7 +89,7 @@ export function Stats() {
         </section>
         <section className="panel grow-1" aria-label="나눠 보기">
           <div className="tabs full" role="group" aria-label="통계 기준">
-            <button type="button" aria-pressed={by === 'subject'} onClick={() => setBy('subject')}>과목별</button>
+            <button type="button" aria-pressed={by === 'subject'} onClick={() => setBy('subject')}>유형별</button>
             <button type="button" aria-pressed={by === 'card'} onClick={() => setBy('card')}>카드별</button>
           </div>
           <ul className="bars">
@@ -116,7 +116,7 @@ export function Stats() {
                   <td>{time.format(new Date(s.started_at))}</td>
                   <td><b>{s.card_name ?? '빠른 시작'}</b></td>
                   <td>{formatDuration(s.focused_seconds)}</td>
-                  <td>{s.completed ? <b className="done">완료</b> : '중단'}</td>
+                  <td>{s.completed ? <b className="done">완료</b> : s.stacked ? '일찍 끝냄' : '중단'}</td>
                   <td><button type="button" aria-label={`${time.format(new Date(s.started_at))} 기록 삭제`} onClick={() => setDeleting(s)}>삭제</button></td>
                 </tr>
               ))}

@@ -7,10 +7,12 @@ export interface Api {
 
   listSubjects(): Promise<Subject[]>;
   addSubject(name: string, color: string): Promise<void>;
+  /** 카드와 지난 기록은 남고 유형만 비워진다. */
+  deleteSubject(id: string): Promise<void>;
   updateSubject(id: string, patch: Partial<Pick<Subject, 'name' | 'color' | 'archived_at'>>): Promise<void>;
 
   listCards(): Promise<Card[]>;
-  addCard(input: CardInput): Promise<void>;
+  addCard(input: CardInput): Promise<Card>;
   updateCard(id: string, patch: Partial<CardInput & { archived_at: string | null }>): Promise<void>;
   deleteCard(id: string): Promise<void>;
 
@@ -46,7 +48,7 @@ export class ApiError extends Error {
 
 export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return '문제가 생겼어요. 다시 시도해 주세요.';
-  if (error.code === '23505') return '이미 있는 과목이에요.';
+  if (error.code === '23505') return '이미 있는 유형이에요.';
   if (error.code === '23514' || error.code === '22P02') return '입력한 값을 확인해 주세요.';
   if (error.status === 401) return '로그인이 만료됐어요. 다시 로그인해 주세요.';
   if (error.status === 0) return '인터넷에 연결되지 않았어요. 연결되면 다시 시도해 주세요.';

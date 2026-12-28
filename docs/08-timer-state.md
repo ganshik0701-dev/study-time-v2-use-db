@@ -21,13 +21,16 @@ stateDiagram-v2
     FocusRunning --> BreakRunning: 시간 종료 / 완료 세션 저장
     FocusRunning --> Idle: 그만하기 / 60초 이상이면 저장
     FocusPaused --> Idle: 그만하기 / 60초 이상이면 저장
+    FocusRunning --> FocusRunning: 카드 바로 추가 / 덮인 카드 저장
+    FocusPaused --> FocusRunning: 카드 바로 추가 / 덮인 카드 저장
+    BreakRunning --> FocusRunning: 카드 바로 추가
     BreakRunning --> BreakPaused: 일시정지
     BreakPaused --> BreakRunning: 재개
     BreakRunning --> Idle: 시간 종료 또는 건너뛰기
     BreakPaused --> Idle: 건너뛰기
 ```
 
-공부 시간이 끝난 카드는 그 순간 쌓입니다. 휴식이 끝나면 다음 카드를 맨 앞에 올리고, 없으면 "카드 놓기" 자리를 보여줍니다. 다음 공부는 자동으로 시작하지 않습니다. 자리를 비운 시간이 기록되는 것을 막기 위해서이며 v1과 같습니다.
+공부 시간이 끝난 카드는 그 순간 쌓입니다. 휴식이 끝나면 예약한 카드를 맨 앞에 올리고, 없으면 "카드 놓기" 자리를 보여줍니다. 다음 공부는 자동으로 시작하지 않습니다. 자리를 비운 시간이 기록되는 것을 막기 위해서이며 v1과 같습니다.
 
 ## 3. 상태 데이터
 
@@ -41,7 +44,7 @@ stateDiagram-v2
 | `breakMs` | 이어질 휴식 시간 |
 | `elapsedMs` | 마지막 재개 전까지 쌓인 시간 |
 | `resumedAt` | 마지막으로 시작하거나 재개한 시각(ms) |
-| `subjectId` | 카드의 과목 |
+| `subjectId` | 카드의 유형 |
 | `cardId`, `cardName` | 시작한 카드와 그때의 이름. 빠른 시작이면 비어 있음 |
 | `planItemId` | 오늘 놓은 카드 중 시작한 것 |
 | `sound`, `notify` | 시작한 카드의 알림음, 알림 설정. 빠른 시작이면 기본값 |
@@ -75,6 +78,7 @@ const toSession = (s, focusedMs, endedAt) => ({
   planned_seconds: s.plannedMs / 1000,
   focused_seconds: Math.floor(focusedMs / 1000),
   completed: focusedMs >= s.plannedMs,
+  stacked: focusedMs >= s.plannedMs,
 });
 
 // 화면 갱신, 새로고침, 절전 해제 때 호출. 밀린 단계를 한 번에 처리한다.
@@ -99,16 +103,30 @@ function stop(s, now) {
 }
 ```
 
+### 카드 바로 추가와 예약
+
+```js
+// 지금 카드를 덮고 새 카드를 시작한다. 덮인 카드는 사용한 시간만큼 쌓인다.
+function cover(s, next, now) {
+  const { session } = stop(s, now);
+  return { state: next, session: session && { ...session, stacked: true } };
+}
+```
+
+우선순위는 **바로 추가한 카드 → 예약한 카드 순서**입니다. 바로 추가해도 예약은 그대로 남고, 바로 추가한 카드와 그 휴식이 끝나면 첫 번째 예약 카드가 앞으로 나옵니다. 덮인 카드가 예약했던 카드라면 이미 쌓였으므로 다시 나오지 않습니다. 덮인 카드의 휴식은 건너뜁니다.
+
 ### 쌓은 카드와 공부 시간
 
 | 상황 | 쌓은 카드 | 오늘 공부 시간 |
 |---|---|---|
 | 공부 시간을 다 채움 | +1장 | + 카드의 공부 시간 |
+| 60초 이상 하고 새 카드로 덮음 | +1장 | + 실제 공부한 시간 |
+| 60초 미만에 새 카드로 덮음 | 그대로 | 그대로 |
 | 60초 이상 하고 그만둠 | 그대로 | + 실제 공부한 시간 |
 | 60초 미만에 그만둠 | 그대로 | 그대로 |
 | 휴식을 건너뜀 | 그대로 | 그대로 |
 
-그만둔 카드는 처음 시간으로 되돌려 맨 앞에 남깁니다. 다시 시작하거나 뺄 수 있습니다. 진행 중인 카드의 시간은 끝나거나 그만둘 때 더합니다.
+예약했던 카드를 그만두면 처음 시간으로 되돌려 맨 앞에 남깁니다. 다시 시작하거나 뺄 수 있습니다. 진행 중인 카드의 시간은 끝나거나 그만둘 때 더합니다.
 
 카드의 시간을 바꾸거나 카드를 삭제해도 **진행 중인 타이머는 시작할 때의 값으로 계속됩니다.**
 

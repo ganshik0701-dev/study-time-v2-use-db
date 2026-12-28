@@ -12,7 +12,12 @@ const key = (userId: string) => `st2.outbox.${userId}`;
 export function readOutbox(storage: Storage, userId: string): Pending[] {
   try {
     const list: unknown = JSON.parse(storage.getItem(key(userId)) ?? '[]');
-    return Array.isArray(list) ? (list as Pending[]) : [];
+    if (!Array.isArray(list)) return [];
+    // stacked가 생기기 전에 보관한 기록도 읽는다.
+    return (list as Pending[]).map((p) => ({
+      ...p,
+      session: { ...p.session, stacked: p.session.stacked ?? p.session.completed },
+    }));
   } catch {
     return [];
   }

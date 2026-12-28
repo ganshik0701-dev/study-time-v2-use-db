@@ -71,10 +71,13 @@ create table public.study_sessions (
   planned_seconds int not null check (planned_seconds between 60 and 10800),
   focused_seconds int not null,
   completed boolean not null,
+  stacked boolean not null,
   created_at timestamptz not null default now(),
   check (card_id is null or card_name is not null),
   check (focused_seconds between 60 and planned_seconds),
   check (completed = (focused_seconds = planned_seconds)),
+  -- 끝까지 채운 카드는 항상 쌓인다. 새 카드로 덮은 카드는 덜 채워도 쌓인다.
+  check (stacked or not completed),
   -- 실제로 흐른 시간보다 오래 공부할 수 없음 (반올림 오차 1초 허용)
   check (extract(epoch from (ended_at - started_at)) + 1 >= focused_seconds),
   foreign key (subject_id, user_id) references public.subjects (id, user_id)
@@ -136,7 +139,7 @@ grant select on public.user_settings to authenticated;
 grant update (timezone, focus_minutes, break_minutes, sound_enabled, notify_enabled,
   legacy_focus_seconds, legacy_session_count) on public.user_settings to authenticated;
 
-grant select on public.subjects to authenticated;
+grant select, delete on public.subjects to authenticated;
 grant insert (name, color) on public.subjects to authenticated;
 grant update (name, color, archived_at) on public.subjects to authenticated;
 
@@ -154,7 +157,7 @@ grant update (position) on public.plan_items to authenticated;
 
 grant select, delete on public.study_sessions to authenticated;
 grant insert (id, subject_id, card_id, plan_item_id, card_name, started_at, ended_at, planned_seconds,
-  focused_seconds, completed) on public.study_sessions to authenticated;
+  focused_seconds, completed, stacked) on public.study_sessions to authenticated;
 grant update (subject_id) on public.study_sessions to authenticated;
 
 -- ========== 통계 함수 ==========
@@ -164,9 +167,9 @@ returns table (today_seconds bigint, today_completed bigint,
 language sql stable security invoker set search_path = '' as $$
   select
     coalesce(sum(s.focused_seconds) filter (where d.is_today), 0)::bigint,
-    count(s.id) filter (where s.completed and d.is_today),
+    count(s.id) filter (where s.stacked and d.is_today),
     (coalesce(sum(s.focused_seconds), 0) + u.legacy_focus_seconds)::bigint,
-    count(s.id) filter (where s.completed) + u.legacy_session_count
+    count(s.id) filter (where s.stacked) + u.legacy_session_count
   from public.user_settings u
   left join public.study_sessions s on s.user_id = u.user_id
   left join lateral (
@@ -189,7 +192,7 @@ begin
     where u.user_id = (select auth.uid());
   return query
     select g.d::date, coalesce(sum(s.focused_seconds), 0)::bigint,
-           count(s.id) filter (where s.completed)
+           count(s.id) filter (where s.stacked)
     from generate_series(p_from::timestamp, p_to::timestamp, interval '1 day') g(d)
     left join public.study_sessions s
       on s.user_id = (select auth.uid())
@@ -211,7 +214,7 @@ begin
     where u.user_id = (select auth.uid());
   return query
     select b.id, b.name, b.color, sum(s.focused_seconds)::bigint,
-           count(s.id) filter (where s.completed)
+           count(s.id) filter (where s.stacked)
     from public.study_sessions s
     left join public.subjects b on b.id = s.subject_id
     where s.user_id = (select auth.uid())
@@ -233,7 +236,7 @@ begin
     where u.user_id = (select auth.uid());
   return query
     select s.card_id, coalesce(c.name, s.card_name), sum(s.focused_seconds)::bigint,
-           count(s.id) filter (where s.completed)
+           count(s.id) filter (where s.stacked)
     from public.study_sessions s
     left join public.timer_cards c on c.id = s.card_id
     where s.user_id = (select auth.uid())

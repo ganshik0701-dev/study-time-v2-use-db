@@ -6,8 +6,8 @@ const start = async (page: Page) => {
   await page.getByRole('button', { name: '체험 모드로 시작' }).click();
   await expect(page.getByRole('button', { name: /카드 놓기/ })).toBeVisible();
 };
-const place = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: /^카드 (놓기|추가)/ }).first().click();
+const place = async (page: Page, name: string, button = '카드 예약') => {
+  await page.getByRole('button', { name: button }).click();
   await page.getByRole('dialog').getByRole('button', { name: new RegExp(name) }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 };
@@ -110,9 +110,10 @@ test('E-05 E-07 E-11 카드마다 다르게 설정하고, 기본값은 새 카�
   await page.getByRole('link', { name: '설정' }).click();
   await page.getByLabel('공부(분)').fill('55');
   await page.getByLabel('공부(분)').blur();
-  await page.getByLabel('새 과목 이름').fill('한국사');
-  await page.getByRole('button', { name: '추가', exact: true }).click();
-  await expect(page.getByRole('button', { name: '한국사 수정' })).toBeVisible();
+  await page.getByRole('button', { name: '유형 추가' }).click();
+  await dialog.getByLabel('유형 이름').fill('한국사');
+  await dialog.getByRole('button', { name: '유형 추가' }).click();
+  await expect(page.getByRole('button', { name: '한국사 수정·삭제' })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('공부(분)')).toHaveValue('55');
 
@@ -120,10 +121,10 @@ test('E-05 E-07 E-11 카드마다 다르게 설정하고, 기본값은 새 카�
   await page.getByRole('button', { name: '새 카드', exact: true }).click();
   await expect(dialog.getByLabel('공부(분)')).toHaveValue('55');
   await dialog.getByLabel('카드 이름').fill('연표 외우기');
-  await dialog.getByLabel('분류').selectOption({ label: '한국사' });
+  await dialog.getByLabel('유형').selectOption({ label: '한국사' });
   await dialog.getByRole('button', { name: '카드 만들기' }).click();
   const history = page.getByRole('article').filter({ hasText: '연표 외우기' });
-  await expect(history).toContainText('과목 · 한국사');
+  await expect(history).toContainText('한국사');
   await expect(english).toContainText('180분');
 
   await page.getByRole('button', { name: '연표 외우기 복제' }).click();
@@ -179,4 +180,71 @@ test('좁은 화면에서 가로로 넘치지 않는다', async ({ page }) => {
     await expect(page.getByRole('main')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
   }
+});
+
+test('E-12 바로 추가한 카드가 지금 카드를 덮고, 예약한 카드는 그다음에 나온다', async ({ page }) => {
+  await start(page);
+  await place(page, '수학 문제풀이');
+  await place(page, '영어 단어');
+  await page.getByRole('button', { name: '시작', exact: true }).click();
+  await minutes(page, 12);
+
+  await page.getByRole('button', { name: '카드 바로 추가' }).click();
+  await expect(page.getByText(/12분 공부한 카드로 쌓이고/)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: /이동 중 복습/ }).click();
+  await expect(page.getByRole('heading', { name: '이동 중 복습' })).toBeVisible();
+  await expect(page.getByText('공부 중', { exact: true })).toBeVisible();
+  await expect(pile(page)).toContainText('1장');
+  await expect(pile(page)).toContainText('12분');
+  await expect(page.getByText('1장 · 25분')).toBeVisible();
+
+  await minutes(page, 15.1);
+  await expect(pile(page)).toContainText('2장');
+  await expect(pile(page)).toContainText('27분');
+  await minutes(page, 5.1);
+  await expect(page.getByRole('heading', { name: '영어 단어' })).toBeVisible();
+  await expect(page.getByText('예약한 카드', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('link', { name: '통계' }).click();
+  await expect(page.getByRole('row', { name: /수학 문제풀이/ })).toContainText('일찍 끝냄');
+});
+
+test('공부 중에 새 카드를 만들어 바로 시작한다', async ({ page }) => {
+  await start(page);
+  await place(page, '영어 단어', '카드 놓기');
+  await expect(page.getByText('공부 중', { exact: true })).toBeVisible();
+  await minutes(page, 3);
+  await page.getByRole('button', { name: '카드 바로 추가' }).click();
+  await page.getByRole('button', { name: '새 카드 만들기' }).click();
+  await page.getByRole('dialog').getByLabel('카드 이름').fill('갑자기 생긴 과제');
+  await page.getByRole('dialog').getByRole('button', { name: '카드 만들기' }).click();
+  await expect(page.getByRole('heading', { name: '갑자기 생긴 과제' })).toBeVisible();
+  await expect(page.getByRole('timer')).toHaveText(/30:00|29:5\d/);
+  await expect(pile(page)).toContainText('3분');
+});
+
+test('E-13 카드 화면에서 유형을 추가, 수정, 삭제한다', async ({ page }) => {
+  await start(page);
+  await page.getByRole('link', { name: '카드' }).click();
+  const dialog = page.getByRole('dialog');
+  const types = page.getByRole('group', { name: '유형' });
+  await page.getByRole('button', { name: '유형 추가' }).click();
+  await dialog.getByLabel('유형 이름').fill('영어');
+  await dialog.getByRole('button', { name: '유형 추가' }).click();
+  await expect(page.getByText('이미 있는 유형이에요.')).toBeVisible();
+  await dialog.getByLabel('유형 이름').fill('주말');
+  await dialog.getByRole('button', { name: '유형 추가' }).click();
+  await types.getByRole('button', { name: '주말' }).click();
+  await page.getByRole('button', { name: '‘주말’ 수정·삭제' }).click();
+  await dialog.getByLabel('유형 이름').fill('주말 공부');
+  await dialog.getByRole('button', { name: '저장' }).click();
+  await expect(types.getByRole('button', { name: '주말 공부' })).toBeVisible();
+
+  await types.getByRole('button', { name: '수학' }).click();
+  await page.getByRole('button', { name: '‘수학’ 수정·삭제' }).click();
+  await dialog.getByRole('button', { name: '삭제', exact: true }).click();
+  await dialog.getByRole('button', { name: '삭제하기' }).click();
+  await expect(types.getByRole('button', { name: '수학' })).toHaveCount(0);
+  await expect(page.getByRole('article').filter({ hasText: '수학 문제풀이' })).toContainText('미분류');
+  await expect(types.getByRole('button', { name: '미분류' })).toBeVisible();
 });

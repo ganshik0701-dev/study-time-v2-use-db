@@ -66,6 +66,7 @@ function toSession(s: ActiveTimer, focusedMs: number, endedAt: number): Session 
     planned_seconds: s.plannedMs / 1000,
     focused_seconds: Math.floor(focusedMs / 1000),
     completed: focusedMs >= s.plannedMs,
+    stacked: focusedMs >= s.plannedMs,
   };
 }
 
@@ -103,4 +104,10 @@ export function stop(state: TimerState, now: number): Step {
   // PC 시계가 뒤로 바뀌어도 종료 시각이 공부한 시간보다 앞서지 않게 한다.
   const endedAt = Math.max(now, s.startedAt + ms);
   return { state: IDLE, session: ms >= MIN_SESSION_MS ? toSession(s, ms, endedAt) : null, ended: null };
+}
+
+/** 지금 카드를 덮고 새 카드를 시작한다. 덮인 카드는 사용한 시간만큼 쌓인다. */
+export function cover(state: TimerState, next: ActiveTimer, now: number): Step {
+  const { session } = stop(state, now);
+  return { state: next, session: session && { ...session, stacked: true }, ended: null };
 }

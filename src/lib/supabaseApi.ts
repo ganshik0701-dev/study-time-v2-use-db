@@ -36,10 +36,11 @@ export function supabaseApi(db: SupabaseClient, userId: string): Api {
 
     listSubjects: () => run<Subject[]>(db.from('subjects').select('*').order('created_at')),
     addSubject: (name, color) => run(db.from('subjects').insert({ name, color })),
+    deleteSubject: (id) => run(db.from('subjects').delete().eq('id', id)),
     updateSubject: (id, patch) => one(db.from('subjects').update(patch).eq('id', id).select('id')),
 
     listCards: () => run<Card[]>(db.from('timer_cards').select('*').order('created_at')),
-    addCard: (input) => run(db.from('timer_cards').insert(input)),
+    addCard: (input) => run<Card>(db.from('timer_cards').insert(input).select().single()),
     updateCard: (id, patch) => one(db.from('timer_cards').update(patch).eq('id', id).select('id')),
     deleteCard: (id) => run(db.from('timer_cards').delete().eq('id', id)),
 
