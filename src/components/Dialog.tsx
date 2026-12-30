@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { CrossIcon } from './Icons';
 
 interface Props {
   title: string;
@@ -20,19 +21,13 @@ export function Dialog({ title, color = '#FFD93B', wide, onClose, children }: Pr
       <div className="dialog-head" style={{ background: color }}>
         <h2 id={id}>{title}</h2>
         <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
-          <Cross />
+          <CrossIcon />
         </button>
       </div>
       <div className="dialog-body">{children}</div>
     </dialog>
   );
 }
-
-export const Cross = () => (
-  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
-    <path d="M3 3l12 12M15 3L3 15" />
-  </svg>
-);
 
 interface ConfirmProps {
   title: string;

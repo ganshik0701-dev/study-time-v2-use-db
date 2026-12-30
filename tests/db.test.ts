@@ -29,6 +29,8 @@ it('본인 데이터만 다룰 수 있고 기록 규칙을 지킨다', async () 
   r = await a('select * from user_settings'); ok('settings auto-created, own only', r.rows.rows.length === 1, r);
   r = await a(`insert into subjects(name) values('수학') returning id`); ok('add subject', !r.err, r); const sub = r.rows.rows[0].id;
   r = await a(`insert into subjects(name) values(' 수학 ')`); ok('dup subject 23505', r.err === '23505', r);
+  r = await a(`update subjects set symbol='flask' where id='${sub}' returning symbol`); ok('choose symbol', r.rows.rows[0]?.symbol === 'flask', r);
+  r = await a(`update subjects set symbol='<svg>' where id='${sub}'`); ok('symbol format 23514', r.err === '23514', r);
   r = await b('select * from subjects'); ok('B cannot see', r.rows.rows.length === 0, r);
   r = await b(`update subjects set name='x' where id='${sub}'`); ok('B update 0 rows', r.rows.affectedRows === 0, r);
   r = await b(`delete from subjects`); ok('B cannot delete subject', r.rows.affectedRows === 0, r);
@@ -60,6 +62,10 @@ it('본인 데이터만 다룰 수 있고 기록 규칙을 지킨다', async () 
   r = await a(`select day::text, focus_seconds::int f, completed_count::int c from get_daily_stats('2026-12-26','2026-12-28')`);
   ok('KST day split', JSON.stringify(r.rows.rows) === JSON.stringify([{ day: '2026-12-26', f: 0, c: 0 }, { day: '2026-12-27', f: 1800, c: 1 }, { day: '2026-12-28', f: 600, c: 0 }]), r);
   r = await a(`select name, focus_seconds::int f from get_subject_stats('2026-12-26','2026-12-28')`); ok('subject stats', r.rows.rows.length === 2 && r.rows.rows[1].name === null, r);
+  r = await a(`select day::text, subject_id is null none, focus_seconds::int f from get_daily_subject_stats('2026-12-26','2026-12-28')`);
+  ok('daily by subject', r.rows.rows.reduce((n, x) => n + x.f, 0) === 2400 && r.rows.rows[0].day === '2026-12-27' && r.rows.rows.some((x) => x.none), r);
+  r = await b(`select * from get_daily_subject_stats('2026-12-26','2026-12-28')`); ok('B sees no daily by subject', !r.err && r.rows.rows.length === 0, r);
+  r = await as('anon', '', `select * from get_daily_subject_stats('2026-12-26','2026-12-28')`); ok('anon daily by subject denied', r.err === '42501', r);
   r = await a(`select * from get_daily_stats('2026-01-01','2028-12-28')`); ok('range guard 22023', r.err === '22023', r);
   r = await a(`update user_settings set legacy_focus_seconds=5400, legacy_session_count=3`); ok('import legacy', !r.err, r);
   r = await a('select total_seconds::int t,total_completed::int c from get_summary()'); ok('summary incl legacy', r.rows.rows[0].t === 7800 && r.rows.rows[0].c === 4, r);

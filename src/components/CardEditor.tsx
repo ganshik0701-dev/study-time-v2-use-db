@@ -5,17 +5,7 @@ import type { Card, CardInput, Subject } from '../lib/types';
 import { askNotification } from '../timer/alerts';
 import { ColorPicker } from './ColorPicker';
 import { Dialog } from './Dialog';
-
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange(on: boolean): void }) {
-  return (
-    <div className="row between">
-      <b>{label}</b>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className={on ? 'switch on' : 'switch'} onClick={() => onChange(!on)}>
-        {on ? '켜짐' : '꺼짐'}
-      </button>
-    </div>
-  );
-}
+import { Check, TimeField } from './Fields';
 
 interface EditorProps {
   card: Card | null;
@@ -79,18 +69,15 @@ export function CardEditor({ card, initial, subjects, onCreated, onClose }: Edit
           </label>
         </div>
         <div className="two">
-          <label>공부(분)
-            <input type="number" inputMode="numeric" min={1} max={180} value={d.focus} onChange={(e) => set({ focus: e.target.value })} onBlur={() => set({ focus: String(clampInt(d.focus, 1, 180)) })} />
-          </label>
-          <label>휴식(분)
-            <input type="number" inputMode="numeric" min={1} max={60} value={d.rest} onChange={(e) => set({ rest: e.target.value })} onBlur={() => set({ rest: String(clampInt(d.rest, 1, 60)) })} />
-          </label>
+          <TimeField label="공부 시간" value={d.focus} max={180} step={5} presets={[25, 40, 50]} onChange={(focus) => set({ focus })} />
+          <TimeField label="휴식 시간" value={d.rest} max={60} step={1} presets={[5, 10, 15]} onChange={(rest) => set({ rest })} />
         </div>
         <ColorPicker label="카드 색" value={d.color} onChange={(color) => set({ color })} />
         <div className="soft">
-          <Switch label="알림음" on={d.sound_enabled} onChange={(sound_enabled) => set({ sound_enabled })} />
-          <Switch
+          <Check label="알림음" hint="시간이 끝나면 소리로 알려요" on={d.sound_enabled} onChange={(sound_enabled) => set({ sound_enabled })} />
+          <Check
             label="알림 표시"
+            hint="다른 창을 보고 있어도 알려요"
             on={d.notify_enabled}
             onChange={(notify_enabled) => {
               set({ notify_enabled });

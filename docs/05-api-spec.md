@@ -30,6 +30,7 @@
 | 세션 유형 변경 | `PATCH /rest/v1/study_sessions` | SUBJ-01 |
 | 요약 | `POST /rest/v1/rpc/get_summary` | STAT-01 |
 | 날짜별 통계 | `POST /rest/v1/rpc/get_daily_stats` | STAT-02 |
+| 날짜와 유형별 통계 | `POST /rest/v1/rpc/get_daily_subject_stats` | STAT-02, STAT-03 |
 | 유형별 통계 | `POST /rest/v1/rpc/get_subject_stats` | STAT-03 |
 | 카드별 통계 | `POST /rest/v1/rpc/get_card_stats` | STAT-04 |
 
@@ -76,12 +77,12 @@ await supabase.auth.signOut({ scope: 'local' }); // 현재 기기만 로그아�
 | 동작 | 요청 | 본문 |
 |---|---|---|
 | 목록 | `GET /subjects?archived_at=is.null&order=created_at` | |
-| 추가 | `POST /subjects` | `{"name":"수학","color":"#76B9D6"}` |
-| 수정 | `PATCH /subjects?id=eq.<id>` | `{"name":"수학 II"}` |
+| 추가 | `POST /subjects` | `{"name":"수학","color":"#8FD3FF","symbol":"diamond"}` |
+| 수정 | `PATCH /subjects?id=eq.<id>` | `{"name":"수학 II"}`, `{"symbol":"flask"}` |
 | 보관 | `PATCH /subjects?id=eq.<id>` | `{"archived_at":"2026-12-28T01:00:00Z"}` |
 | 삭제 | `DELETE /subjects?id=eq.<id>` | |
 
-이름은 1~40자, 색은 `#RRGGBB`입니다. 사용 중인 유형과 이름이 같으면 409입니다. 삭제하면 카드와 공부 기록은 남고 `subject_id`만 비워집니다.
+이름은 1~40자, 색은 `#RRGGBB`, 문양(`symbol`)은 영어 소문자 1~20자입니다. 사용 중인 유형과 이름이 같으면 409입니다. 삭제하면 카드와 공부 기록은 남고 `subject_id`만 비워집니다.
 
 ## 6. 타이머 카드와 오늘의 카드
 
@@ -178,6 +179,15 @@ await supabase.from('study_sessions')
 ```
 
 (응답은 일부만 표시) 양 끝 날짜를 포함하며, 시작일과 종료일의 차이는 최대 366일입니다. 주와 월 합계는 이 결과를 화면에서 더합니다.
+
+**날짜와 유형별** `POST /rpc/get_daily_subject_stats`: 요청은 날짜별과 같습니다. 그래프 막대를 유형별 색으로 나눌 때 씁니다.
+
+```json
+[{ "day": "2026-12-22", "subject_id": "a1b2...", "focus_seconds": 2400 },
+ { "day": "2026-12-22", "subject_id": null, "focus_seconds": 1200 }]
+```
+
+기록이 없는 날은 빠집니다.
 
 **유형별** `POST /rpc/get_subject_stats`: 요청은 날짜별과 같습니다.
 

@@ -41,3 +41,18 @@ export function clampInt(value: string | number, min: number, max: number): numb
   const n = Math.round(Number(value));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 }
+
+/** 시계 시각. 예: 3:40 */
+export function formatTime(at: number, timezone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(at);
+  const of = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `${of('hour')}:${of('minute')}`;
+}
+
+const STEPS = [15, 30, 60, 120, 180, 240, 360].map((m) => m * 60);
+
+/** 그래프의 눈금(초). 많아도 4칸이 되도록 간격을 고른다. */
+export function chartTicks(max: number): number[] {
+  const step = max <= 0 ? 3600 : STEPS.find((s) => max / s <= 4) ?? STEPS.at(-1)!;
+  return Array.from({ length: Math.max(1, Math.ceil(max / step)) }, (_, i) => step * (i + 1));
+}

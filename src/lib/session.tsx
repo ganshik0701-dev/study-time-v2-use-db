@@ -5,7 +5,7 @@ import { errorMessage, type Api } from './api';
 import { useAuth } from './auth';
 import { zonedDate } from './time';
 import { toast } from './toast';
-import type { Card, Session, Subject } from './types';
+import type { Card, Session } from './types';
 
 const EngineContext = createContext<Engine | null>(null);
 
@@ -120,22 +120,6 @@ export function useToday() {
     pile: sessions.filter((s) => s.stacked),
     seconds: sessions.reduce((a, s) => a + s.focused_seconds, 0),
   };
-}
-
-const SHAPES = [
-  'M12 1L23 12L12 23L1 12Z',
-  'M12 1.5a10.5 10.5 0 1 0 .01 0z',
-  'M12 2L23.5 22H0.5z',
-  'M2 2h20v20H2z',
-  'M12 1l3.2 7.3 7.8.8-5.9 5.2 1.7 7.7L12 18l-6.8 4 1.7-7.7L1 9.1l7.8-.8z',
-];
-/** 유형이 없는 카드와 빠른 시작 */
-export const NO_TYPE_SYMBOL = 'M12 1a11 11 0 1 0 .01 0zM12 6.5a5.5 5.5 0 1 1-.01 0z';
-
-/** 유형마다 다른 기호 */
-export function symbolOf(subjectId: string | null, subjects: Subject[]): string {
-  const i = subjects.findIndex((s) => s.id === subjectId);
-  return i < 0 ? NO_TYPE_SYMBOL : SHAPES[i % SHAPES.length]!;
 }
 
 export const cardById = (cards: Card[] | undefined, id: string | null) => cards?.find((c) => c.id === id);

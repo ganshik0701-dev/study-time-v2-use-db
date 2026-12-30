@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { COLORS } from '../lib/colors';
 import { useSave, useSubjects } from '../lib/session';
+import { SYMBOLS, firstUnused } from '../lib/symbols';
 import type { Subject } from '../lib/types';
-import { ColorPicker } from './ColorPicker';
+import { ColorPicker, SymbolPicker } from './ColorPicker';
 import { Confirm, Dialog } from './Dialog';
 
 /** 유형 추가, 수정, 보관, 삭제 */
@@ -10,7 +11,8 @@ export function TypeEditor({ type, onClose }: { type: Subject | null; onClose():
   const save = useSave();
   const { data: subjects = [] } = useSubjects();
   const [name, setName] = useState(type?.name ?? '');
-  const [color, setColor] = useState<string>(type?.color ?? COLORS[subjects.length % COLORS.length]![1]);
+  const [color, setColor] = useState<string>(type?.color ?? firstUnused(COLORS.map(([, c]) => c), subjects.map((s) => s.color)));
+  const [symbol, setSymbol] = useState<string>(type?.symbol ?? firstUnused(SYMBOLS.map(([id]) => id), subjects.map((s) => s.symbol)));
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
@@ -18,8 +20,8 @@ export function TypeEditor({ type, onClose }: { type: Subject | null; onClose():
     const value = name.trim();
     if (!value) return setError('유형 이름을 입력해 주세요.');
     const ok = type
-      ? await save((api) => api.updateSubject(type.id, { name: value, color }), '유형을 수정했어요.')
-      : await save((api) => api.addSubject(value, color), '유형을 추가했어요.');
+      ? await save((api) => api.updateSubject(type.id, { name: value, color, symbol }), '유형을 수정했어요.')
+      : await save((api) => api.addSubject({ name: value, color, symbol }), '유형을 추가했어요.');
     if (ok) onClose();
   };
 
@@ -41,6 +43,7 @@ export function TypeEditor({ type, onClose }: { type: Subject | null; onClose():
           <input autoFocus value={name} maxLength={40} placeholder="예: 한국사, 주말" onChange={(e) => { setName(e.target.value); setError(''); }} />
         </label>
         <ColorPicker label="새 카드의 기본 색" value={color} onChange={setColor} />
+        <SymbolPicker value={symbol} onChange={setSymbol} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="row wrap-row">
           <button type="submit" className="btn primary grow">{type ? '저장' : '유형 추가'}</button>
