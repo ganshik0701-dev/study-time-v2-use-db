@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ApiError, type Api } from './api';
-import type { Card, DayStat, GroupStat, PlanItem, Session, Settings, Subject, Summary } from './types';
+import type { Card, DayStat, DaySubjectStat, GroupStat, PlanItem, Session, Settings, Subject, Summary } from './types';
 
 interface Result {
   data: unknown;
@@ -35,7 +35,7 @@ export function supabaseApi(db: SupabaseClient, userId: string): Api {
     updateSettings: (patch) => one(db.from('user_settings').update(patch).eq('user_id', userId).select('user_id')),
 
     listSubjects: () => run<Subject[]>(db.from('subjects').select('*').order('created_at')),
-    addSubject: (name, color) => run(db.from('subjects').insert({ name, color })),
+    addSubject: (input) => run(db.from('subjects').insert(input)),
     deleteSubject: (id) => run(db.from('subjects').delete().eq('id', id)),
     updateSubject: (id, patch) => one(db.from('subjects').update(patch).eq('id', id).select('id')),
 
@@ -64,6 +64,7 @@ export function supabaseApi(db: SupabaseClient, userId: string): Api {
       return row ?? { today_seconds: 0, today_completed: 0, total_seconds: 0, total_completed: 0 };
     },
     getDaily: (p_from, p_to) => run<DayStat[]>(db.rpc('get_daily_stats', { p_from, p_to })),
+    getDailyBySubject: (p_from, p_to) => run<DaySubjectStat[]>(db.rpc('get_daily_subject_stats', { p_from, p_to })),
     async getBySubject(p_from, p_to) {
       const rows = await run<(Omit<GroupStat, 'id'> & { subject_id: string | null })[]>(
         db.rpc('get_subject_stats', { p_from, p_to }),

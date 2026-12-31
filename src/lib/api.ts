@@ -1,4 +1,4 @@
-import type { Card, CardInput, DayStat, GroupStat, PlanItem, Session, Settings, Subject, Summary } from './types';
+import type { Card, CardInput, DayStat, DaySubjectStat, GroupStat, PlanItem, Session, Settings, Subject, SubjectInput, Summary } from './types';
 
 /** 화면은 이 인터페이스만 사용한다. 구현: supabaseApi(운영), demoApi(체험 모드) */
 export interface Api {
@@ -6,10 +6,10 @@ export interface Api {
   updateSettings(patch: Partial<Settings>): Promise<void>;
 
   listSubjects(): Promise<Subject[]>;
-  addSubject(name: string, color: string): Promise<void>;
+  addSubject(input: SubjectInput): Promise<void>;
   /** 카드와 지난 기록은 남고 유형만 비워진다. */
   deleteSubject(id: string): Promise<void>;
-  updateSubject(id: string, patch: Partial<Pick<Subject, 'name' | 'color' | 'archived_at'>>): Promise<void>;
+  updateSubject(id: string, patch: Partial<SubjectInput & Pick<Subject, 'archived_at'>>): Promise<void>;
 
   listCards(): Promise<Card[]>;
   addCard(input: CardInput): Promise<Card>;
@@ -29,6 +29,7 @@ export interface Api {
 
   getSummary(): Promise<Summary>;
   getDaily(from: string, to: string): Promise<DayStat[]>;
+  getDailyBySubject(from: string, to: string): Promise<DaySubjectStat[]>;
   getBySubject(from: string, to: string): Promise<GroupStat[]>;
   getByCard(from: string, to: string): Promise<GroupStat[]>;
 

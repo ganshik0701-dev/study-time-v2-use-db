@@ -7,8 +7,9 @@ import { toastStore } from '../lib/toast';
 import { remaining } from '../timer/core';
 import { discard } from '../timer/outbox';
 import { Dialog } from './Dialog';
+import { MenuIcon } from './Icons';
 
-const MENU = [['/', '오늘'], ['/cards', '카드'], ['/stats', '통계'], ['/settings', '설정']] as const;
+const MENU = [['/', '오늘', 'today'], ['/cards', '카드', 'cards'], ['/stats', '통계', 'stats'], ['/settings', '설정', 'settings']] as const;
 
 function useTitle() {
   const timer = useTimer();
@@ -74,14 +75,14 @@ export function Layout() {
     <>
       <header className="top">
         <div className="wrap top-in">
-          <span className="logo">스터디 타임</span>
+          <span className="logo"><i /><i />스터디 타임</span>
+          {isDemo && <span className="demo">체험 모드<span> · 이 브라우저에만 저장</span></span>}
           <PendingBadge />
           <nav aria-label="주 메뉴">
-            {MENU.map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+            {MENU.map(([to, label, icon]) => <NavLink key={to} to={to} end><MenuIcon name={icon} />{label}</NavLink>)}
           </nav>
         </div>
       </header>
-      {isDemo && <p className="notice">체험 모드예요. 기록은 이 브라우저에만 저장돼요.</p>}
       {!online && <p className="notice">오프라인이에요. 공부 기록은 연결되면 저장돼요.</p>}
       <main className="wrap page"><Outlet /></main>
       <div className="toast-area" aria-live="polite">

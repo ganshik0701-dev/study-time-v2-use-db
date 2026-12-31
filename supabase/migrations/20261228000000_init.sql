@@ -18,6 +18,7 @@ create table public.subjects (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   name text not null check (char_length(btrim(name)) between 1 and 40),
   color text not null default '#DA7756' check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  symbol text not null default 'diamond' check (symbol ~ '^[a-z]{1,20}$'),
   archived_at timestamptz,
   created_at timestamptz not null default now(),
   unique (id, user_id)
@@ -140,8 +141,8 @@ grant update (timezone, focus_minutes, break_minutes, sound_enabled, notify_enab
   legacy_focus_seconds, legacy_session_count) on public.user_settings to authenticated;
 
 grant select, delete on public.subjects to authenticated;
-grant insert (name, color) on public.subjects to authenticated;
-grant update (name, color, archived_at) on public.subjects to authenticated;
+grant insert (name, color, symbol) on public.subjects to authenticated;
+grant update (name, color, symbol, archived_at) on public.subjects to authenticated;
 
 grant select, delete on public.timer_cards to authenticated;
 grant insert (subject_id, name, focus_minutes, break_minutes, color,
@@ -201,6 +202,26 @@ begin
     group by g.d order by g.d;
 end $$;
 
+create function public.get_daily_subject_stats(p_from date, p_to date)
+returns table (day date, subject_id uuid, focus_seconds bigint)
+language plpgsql stable security invoker set search_path = '' as $$
+declare tz text;
+begin
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 366 then
+    raise exception 'invalid date range' using errcode = '22023';
+  end if;
+  select u.timezone into tz from public.user_settings u
+    where u.user_id = (select auth.uid());
+  return query
+    select (s.started_at at time zone tz)::date, s.subject_id, sum(s.focused_seconds)::bigint
+    from public.study_sessions s
+    where s.user_id = (select auth.uid())
+      and s.started_at >= (p_from::timestamp at time zone tz)
+      and s.started_at < ((p_to + 1)::timestamp at time zone tz)
+    group by 1, 2
+    order by 1, 3 desc;
+end $$;
+
 create function public.get_subject_stats(p_from date, p_to date)
 returns table (subject_id uuid, name text, color text,
                focus_seconds bigint, completed_count bigint)
@@ -258,9 +279,11 @@ end $$;
 
 revoke execute on function public.handle_new_user(), public.touch_updated_at(),
   public.get_summary(), public.get_daily_stats(date, date),
+  public.get_daily_subject_stats(date, date),
   public.get_subject_stats(date, date), public.get_card_stats(date, date),
   public.delete_my_account()
   from public, anon, authenticated;
 grant execute on function public.get_summary(), public.get_daily_stats(date, date),
+  public.get_daily_subject_stats(date, date),
   public.get_subject_stats(date, date), public.get_card_stats(date, date),
   public.delete_my_account() to authenticated;

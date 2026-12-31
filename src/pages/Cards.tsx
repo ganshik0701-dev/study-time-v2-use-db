@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { Mark } from '../components/CardArt';
 import { CardEditor } from '../components/CardEditor';
 import { Confirm } from '../components/Dialog';
+import { BellIcon, SoundIcon } from '../components/Icons';
+import { Menu } from '../components/Menu';
 import { TypeEditor } from '../components/TypeEditor';
 import { newCard } from '../lib/cards';
 import { useCards, useSave, useSettings, useSubjects, useToday } from '../lib/session';
+import { pattern, symbolOf } from '../lib/symbols';
 import type { Card, Subject } from '../lib/types';
 
 export function Cards() {
@@ -54,41 +58,49 @@ export function Cards() {
         {shown.map((c) => {
           const count = waiting.filter((p) => p.card_id === c.id).length;
           const subject = subjects.find((s) => s.id === c.subject_id);
+          const symbol = symbolOf(c.subject_id, subjects);
+          const copy = () => {
+            const { name, subject_id, focus_minutes, break_minutes, color, sound_enabled, notify_enabled, note } = c;
+            void save(
+              (api) => api.addCard({ name: `${name.slice(0, 37)} 사본`, subject_id, focus_minutes, break_minutes, color, sound_enabled, notify_enabled, note }),
+              '카드를 복제했어요.',
+            );
+          };
           return (
             <article key={c.id} className="tcard">
-              <div className="tcard-top"><span>{subject?.name ?? '미분류'}</span><span>{count ? `예약 ${count}장` : ''}</span></div>
-              <div className="tcard-art" style={{ background: c.color }}>
-                <span><b>{c.focus_minutes}</b>분</span><span className="tag">휴식 {c.break_minutes}분</span>
+              <div className="tcard-art" style={{ backgroundColor: c.color, backgroundImage: pattern(symbol) }}>
+                <span className="kind"><Mark path={symbol} size={16} />{subject?.name ?? '미분류'}</span>
+                {count > 0 && <span className="count">예약 {count}장</span>}
+                <span className="min"><b>{c.focus_minutes}</b>분</span>
+                <span className="rest">휴식 {c.break_minutes}분</span>
               </div>
               <div className="tcard-body">
-                <h2>{c.name}</h2>
-                <p>알림음 {c.sound_enabled ? '켬' : '끔'} · 알림 {c.notify_enabled ? '켬' : '끔'}<br />{c.note && `이어서: ${c.note}`}</p>
-                {!c.archived_at && (
-                  <button
-                    type="button"
-                    className="btn flat"
-                    onClick={() => void save((api) => api.addPlan(c.id, today, (items.at(-1)?.position ?? 0) + 1), '카드를 예약했어요.')}
-                  >
-                    {count ? '한 장 더 예약' : '카드 예약'}
-                  </button>
-                )}
-                <div className="three">
+                <div className="row between">
+                  <h2>{c.name}</h2>
+                  <span className="alerts">
+                    <span title={`알림음 ${c.sound_enabled ? '켬' : '끔'}`}><SoundIcon on={c.sound_enabled} /><span className="sr-only">알림음 {c.sound_enabled ? '켬' : '끔'}</span></span>
+                    <span title={`알림 표시 ${c.notify_enabled ? '켬' : '끔'}`}><BellIcon on={c.notify_enabled} /><span className="sr-only">알림 표시 {c.notify_enabled ? '켬' : '끔'}</span></span>
+                  </span>
+                </div>
+                <p>{c.note ? `이어서: ${c.note}` : '이어할 내용 없음'}</p>
+                <div className="actions">
+                  {!c.archived_at && (
+                    <button
+                      type="button"
+                      className="btn flat"
+                      onClick={() => void save((api) => api.addPlan(c.id, today, (items.at(-1)?.position ?? 0) + 1), '카드를 예약했어요.')}
+                    >
+                      {count ? '한 장 더' : '카드 예약'}
+                    </button>
+                  )}
                   <button type="button" className="btn small strong" aria-label={`${c.name} 설정`} onClick={() => setEditing(c)}>설정</button>
-                  <button
-                    type="button"
-                    className="btn small"
-                    aria-label={`${c.name} 복제`}
-                    onClick={() => {
-                      const { name, subject_id, focus_minutes, break_minutes, color, sound_enabled, notify_enabled, note } = c;
-                      void save(
-                        (api) => api.addCard({ name: `${name.slice(0, 37)} 사본`, subject_id, focus_minutes, break_minutes, color, sound_enabled, notify_enabled, note }),
-                        '카드를 복제했어요.',
-                      );
-                    }}
-                  >
-                    복제
-                  </button>
-                  <button type="button" className="btn small" aria-label={`${c.name} 삭제`} onClick={() => setDeleting(c)}>삭제</button>
+                  <Menu
+                    label={`${c.name} 더보기: 복제, 삭제`}
+                    items={[
+                      { label: '복제', name: `${c.name} 복제`, onSelect: copy },
+                      { label: '삭제', name: `${c.name} 삭제`, onSelect: () => setDeleting(c) },
+                    ]}
+                  />
                 </div>
               </div>
             </article>

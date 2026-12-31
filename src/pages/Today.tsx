@@ -1,36 +1,62 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Chip, Corner, Fill } from '../components/CardArt';
 import { CardEditor } from '../components/CardEditor';
-import { Cross, Dialog } from '../components/Dialog';
-import {
-  NO_TYPE_SYMBOL, cardById, symbolOf, useCards, useEngine, useNow, useSave, useSettings, useSubjects, useTimer, useToday,
-} from '../lib/session';
-import { newCard } from '../lib/cards';
-import { formatClock, formatDuration } from '../lib/time';
+import { Dialog } from '../components/Dialog';
+import { CUP, CheckIcon, CrossIcon, PauseIcon, PlayIcon, PlusIcon, StopIcon, UpIcon } from '../components/Icons';
+import { groupPile, newCard } from '../lib/cards';
+import { WHITE, tintOf } from '../lib/colors';
+import { cardById, useCards, useEngine, useNow, useSave, useSettings, useSubjects, useTimer, useToday } from '../lib/session';
+import { NO_TYPE_SYMBOL, pattern, symbolOf } from '../lib/symbols';
+import { formatClock, formatDuration, formatTime } from '../lib/time';
 import type { Card, PlanItem } from '../lib/types';
 import { MIN_SESSION_MS, elapsed, remaining, type ActiveTimer } from '../timer/core';
 
 const FAN_MAX = 6;
-const WHITE = '#FFFFFF';
-const BREAK_SYMBOL = 'M3 10h18v4H3z';
+const BREAK_COLOR = '#FFE88A';
 
-function Corner({ minutes, symbol, bottom }: { minutes: number; symbol: string; bottom?: boolean }) {
+interface FaceProps {
+  color: string;
+  symbol: string;
+  minutes: number;
+  status: string;
+  name: string;
+  memo: string;
+}
+
+function Face({ color, symbol, minutes, status, name, memo, className = '', fill, icon, clock, sub }: FaceProps & {
+  className?: string; fill?: ReactNode; icon?: ReactNode; clock: ReactNode; sub?: string;
+}) {
   return (
-    <span className={bottom ? 'corner bottom' : 'corner'} aria-hidden={bottom}>
-      <b>{minutes}</b>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={symbol} /></svg>
-    </span>
+    <article className={`pcard front ${className}`} style={{ background: tintOf(color) }}>
+      {fill}
+      <Corner minutes={minutes} symbol={symbol} />
+      <Corner minutes={minutes} symbol={symbol} bottom />
+      <span className="pill">{icon}<span aria-live="polite">{status}</span></span>
+      {clock}
+      <h2>{name}</h2>
+      {sub && <span className="progress">{sub}</span>}
+      {memo && <span className="memo">{memo}</span>}
+    </article>
   );
 }
 
-function Clock({ timer }: { timer: ActiveTimer }) {
+/** 진행 중인 카드. 공부하면 차오르고, 쉬는 동안에는 줄어든다. */
+function RunningFace({ timer, timezone, ...face }: FaceProps & { timer: ActiveTimer; timezone: string }) {
   const now = useNow();
   const left = remaining(timer, now);
-  const urgent = timer.running && left <= 10_000;
+  const done = elapsed(timer, now);
+  const isBreak = timer.phase === 'break';
+  const percent = ((isBreak ? left : done) / timer.plannedMs) * 100;
+  const end = timer.running ? ` · ${formatTime(now + left, timezone)} 끝` : '';
   return (
-    <>
-      <span className={urgent ? 'clock urgent' : 'clock'} role="timer">{formatClock(left)}</span>
-      <span className="bar"><span style={{ width: `${(elapsed(timer, now) / timer.plannedMs) * 100}%` }} /></span>
-    </>
+    <Face
+      {...face}
+      className={timer.running ? '' : 'paused'}
+      fill={<Fill color={face.color} symbol={isBreak ? null : face.symbol} percent={percent} notch />}
+      icon={!timer.running && <PauseIcon size={13} />}
+      clock={<span className={timer.running && left <= 10_000 ? 'clock urgent' : 'clock'} role="timer">{formatClock(left)}</span>}
+      sub={`${Math.floor(done / 60_000)}분 지남${end}`}
+    />
   );
 }
 
@@ -67,15 +93,15 @@ function Picker({ mode, timer, onPick, onQuick, onNew, onClose }: PickerProps) {
       {mode === 'now' && timer?.phase === 'focus' && <CoverNotice timer={timer} />}
       <div className="picker">
         {cards.filter((c) => !c.archived_at).map((c) => (
-          <button key={c.id} type="button" className="mini" style={{ background: c.color }} onClick={() => onPick(c)}>
+          <button key={c.id} type="button" className="mini" style={{ backgroundColor: c.color, backgroundImage: pattern(symbolOf(c.subject_id, subjects), 44) }} onClick={() => onPick(c)}>
             <Corner minutes={c.focus_minutes} symbol={symbolOf(c.subject_id, subjects)} />
-            <span><b>{c.name}</b><small>휴식 {c.break_minutes}분</small></span>
+            <span className="tag"><b>{c.name}</b><small>휴식 {c.break_minutes}분</small></span>
           </button>
         ))}
         {onQuick && settings && (
           <button type="button" className="mini" onClick={onQuick}>
             <Corner minutes={settings.focus_minutes} symbol={NO_TYPE_SYMBOL} />
-            <span><b>빠른 시작</b><small>카드 없이 바로 시작</small></span>
+            <span className="tag"><b>빠른 시작</b><small>카드 없이 바로 시작</small></span>
           </button>
         )}
         <button type="button" className="mini dashed" onClick={onNew}>새 카드 만들기</button>
@@ -104,7 +130,7 @@ function NoteEditor({ card }: { card: Card }) {
   );
 }
 
-function StopDialog({ timer, onClose }: { timer: ActiveTimer; onClose(): void }) {
+function StopDialog({ timer, symbol, count, onClose }: { timer: ActiveTimer; symbol: string; count: number; onClose(): void }) {
   const engine = useEngine();
   const ms = elapsed(timer, useNow());
   const end = (stack: boolean) => {
@@ -112,17 +138,31 @@ function StopDialog({ timer, onClose }: { timer: ActiveTimer; onClose(): void })
     onClose();
   };
   const enough = ms >= MIN_SESSION_MS;
+  const studied = formatDuration(ms / 1000);
   return (
     <Dialog title="여기까지 할까요?" onClose={onClose}>
-      <p className="lead">
-        {enough
-          ? `지금까지 ${formatDuration(ms / 1000)} 공부했어요. 어느 쪽을 골라도 공부 시간은 기록돼요.`
-          : '1분이 안 돼 기록되지 않고, 카드도 쌓이지 않아요.'}
-      </p>
+      <div className="row">
+        <Chip color={timer.color} symbol={symbol} big />
+        <span className="grow">
+          <b>{timer.cardName ?? '빠른 시작'}</b>
+          <small className="sub">{enough ? `${formatDuration(timer.plannedMs / 1000)} 중 ${studied} 공부했어요` : '1분이 안 돼 기록되지 않고, 카드도 쌓이지 않아요.'}</small>
+        </span>
+        <span className="bar" aria-hidden="true"><span style={{ width: `${(ms / timer.plannedMs) * 100}%` }} /></span>
+      </div>
       <div className="choices">
-        {enough && <button type="button" className="btn primary" onClick={() => end(true)}>쌓고 끝내기</button>}
-        <button type="button" className="btn" onClick={() => end(false)}>{enough ? '쌓지 않고 그만하기' : '그만하기'}</button>
-        <button type="button" className="btn small" onClick={onClose}>계속 공부하기</button>
+        {enough && (
+          <button type="button" className="choice primary" onClick={() => end(true)}>
+            <CheckIcon /><span><b>쌓고 끝내기</b><small>카드 1장으로 쌓여요 · 오늘 {count}장 → {count + 1}장</small></span>
+          </button>
+        )}
+        <button type="button" className="choice" onClick={() => end(false)}>
+          <StopIcon />
+          <span>
+            <b>{enough ? '쌓지 않고 그만하기' : '그만하기'}</b>
+            <small>{enough ? `공부 시간 ${studied}만 기록돼요 · 오늘 ${count}장 그대로` : '기록 없이 끝나요'}</small>
+          </span>
+        </button>
+        <button type="button" className="text-btn" onClick={onClose}>계속 공부하기</button>
       </div>
     </Dialog>
   );
@@ -169,11 +209,16 @@ export function Today() {
     void save((api) => api.movePlan(item.id, top ? (top.position + before.position) / 2 : before.position - 1));
   };
 
-  const front = active
+  const groups = groupPile(pile);
+  const stacked = groups.reduce((a, g) => a + g.seconds, 0);
+  const loose = seconds - stacked;
+  const colorOf = (id: string | null) => cardById(cards, id)?.color ?? WHITE;
+
+  const front: FaceProps | null = active
     ? {
-        color: isBreak ? WHITE : active.color,
+        color: isBreak ? BREAK_COLOR : active.color,
         minutes: active.plannedMs / 60_000,
-        symbol: isBreak ? BREAK_SYMBOL : symbolOf(active.subjectId, subjects),
+        symbol: isBreak ? CUP : symbolOf(active.subjectId, subjects),
         name: isBreak ? '쉬는 시간' : active.cardName ?? '빠른 시작',
         memo: isBreak ? '카드 한 장을 쌓았어요' : activeCard?.note ? `이어서: ${activeCard.note}` : '',
         status: isBreak ? (active.running ? '휴식 중' : '휴식 멈춤') : active.running ? '공부 중' : '일시정지',
@@ -195,30 +240,18 @@ export function Today() {
               <div
                 key={s.id}
                 className="pcard fan"
-                style={{
-                  background: cardById(cards, s.card_id)?.color ?? WHITE,
-                  transform: `rotate(${(3 - (back.length - i) * step).toFixed(1)}deg)`,
-                }}
+                style={{ background: tintOf(colorOf(s.card_id)), transform: `rotate(${(3 - (back.length - i) * step).toFixed(1)}deg)` }}
               >
+                <Fill color={colorOf(s.card_id)} symbol={symbolOf(s.subject_id, subjects)} percent={s.completed ? 100 : (s.focused_seconds / s.planned_seconds) * 100} />
                 <Corner minutes={Math.floor(s.focused_seconds / 60)} symbol={symbolOf(s.subject_id, subjects)} />
               </div>
             ))}
           </div>
 
           {front ? (
-            <article className="pcard front" style={{ background: front.color }}>
-              <Corner minutes={front.minutes} symbol={front.symbol} />
-              <Corner minutes={front.minutes} symbol={front.symbol} bottom />
-              <span className="pill" aria-live="polite">{front.status}</span>
-              {active ? <Clock timer={active} /> : (
-                <>
-                  <span className="clock">{formatClock(front.minutes * 60_000)}</span>
-                  <span className="bar"><span style={{ width: 0 }} /></span>
-                </>
-              )}
-              <h2>{front.name}</h2>
-              <span className="memo">{front.memo}</span>
-            </article>
+            active
+              ? <RunningFace {...front} timer={active} timezone={settings?.timezone ?? 'Asia/Seoul'} />
+              : <Face {...front} clock={<span className="clock">{formatClock(front.minutes * 60_000)}</span>} />
           ) : (
             <button type="button" className="pcard front slot" onClick={() => setPicking('now')} disabled={!ready && !error}>
               <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="7" aria-hidden="true"><path d="M32 8v48M8 32h48" /></svg>
@@ -231,12 +264,12 @@ export function Today() {
             <div className="controls">
               {active ? (
                 <>
-                  <button type="button" className="btn primary" onClick={engine.toggle}>{active.running ? '일시정지' : '이어서 하기'}</button>
-                  <button type="button" className="btn" onClick={() => (isBreak ? engine.stop() : setStopping(true))}>{isBreak ? '건너뛰기' : '그만하기'}</button>
+                  <button type="button" className="btn primary" onClick={engine.toggle}>{active.running ? <PauseIcon /> : <PlayIcon />}{active.running ? '일시정지' : '이어서 하기'}</button>
+                  <button type="button" className="btn" onClick={() => (isBreak ? engine.stop() : setStopping(true))}>{!isBreak && <StopIcon />}{isBreak ? '건너뛰기' : '그만하기'}</button>
                 </>
               ) : (
                 <>
-                  <button type="button" className="btn primary" onClick={() => engine.start(nextCard!, next!.id)}>시작</button>
+                  <button type="button" className="btn primary" onClick={() => engine.start(nextCard!, next!.id)}><PlayIcon />시작</button>
                   <button type="button" className="btn" onClick={() => void save((api) => api.removePlan(next!.id))}>빼기</button>
                 </>
               )}
@@ -244,9 +277,12 @@ export function Today() {
           )}
         </div>
         {front && (
-          <button type="button" className="btn now" onClick={() => setPicking('now')}>
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="3.4" aria-hidden="true"><path d="M9 2v14M2 9h14" /></svg>
-            카드 바로 추가
+          <button type="button" className="now" onClick={() => setPicking('now')}>
+            <PlusIcon />
+            <span>
+              <b>{active && !isBreak ? '다른 카드로 바꾸기' : '다른 카드 바로 시작'}</b>
+              <small>{isBreak ? '휴식을 끝내고 바로 시작해요' : active ? '지금 카드는 쌓고 바로 시작해요' : '예약보다 먼저 시작해요'}</small>
+            </span>
           </button>
         )}
         {isBreak && activeCard && <NoteEditor key={active.sessionId} card={activeCard} />}
@@ -256,15 +292,22 @@ export function Today() {
         <section className="pile" aria-labelledby="pile">
           <h2 id="pile">오늘 쌓은 카드</h2>
           <p className="pile-sum" aria-live="polite" aria-atomic="true"><b>{pile.length}장</b> <span>{formatDuration(seconds)}</span></p>
-          <ol>
-            {pile.slice(-4).reverse().map((s) => (
-              <li key={s.id}>
-                <span className="chip" style={{ background: cardById(cards, s.card_id)?.color ?? WHITE }} />
-                <b>{s.card_name ?? '빠른 시작'}</b>
-                <span>{formatDuration(s.focused_seconds)}</span>
+          {groups.length > 0 && (
+            <div className="share" aria-hidden="true">
+              {groups.map((g) => <i key={g.key} style={{ flexGrow: g.seconds, background: colorOf(g.card_id) }} />)}
+            </div>
+          )}
+          <ul>
+            {groups.map((g) => (
+              <li key={g.key}>
+                <Chip color={colorOf(g.card_id)} symbol={symbolOf(g.subject_id, subjects)} />
+                <b>{cardById(cards, g.card_id)?.name ?? g.name ?? '빠른 시작'}</b>
+                <span className="times">{g.count}장</span>
+                <span>{formatDuration(g.seconds)}</span>
               </li>
             ))}
-          </ol>
+            {loose >= 60 && <li className="loose"><span>쌓지 않은 공부</span><span>{formatDuration(loose)}</span></li>}
+          </ul>
         </section>
 
         <section aria-labelledby="next">
@@ -280,16 +323,14 @@ export function Today() {
             {queue.map((p) => {
               const card = cardById(cards, p.card_id);
               if (!card) return null;
+              const at = waiting.indexOf(p);
               return (
-                <li key={p.id} style={{ background: card.color }}>
-                  <b className="num">{card.focus_minutes}</b>
-                  <b className="grow">{card.name}</b>
-                  {waiting.indexOf(p) > 0 && (
-                    <button type="button" className="icon-btn" aria-label={`${card.name} 앞으로 옮기기`} onClick={() => moveUp(p)}>
-                      <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="M3 11l6-6 6 6" /></svg>
-                    </button>
-                  )}
-                  <button type="button" className="icon-btn" aria-label={`${card.name} 빼기`} onClick={() => void save((api) => api.removePlan(p.id))}><Cross /></button>
+                <li key={p.id}>
+                  <span className={at ? 'order' : 'order first'}>{at ? at + 1 : '다음'}</span>
+                  <Chip color={card.color} symbol={symbolOf(card.subject_id, subjects)} big />
+                  <span className="grow"><b>{card.name}</b><small className="sub">{card.focus_minutes}분</small></span>
+                  <button type="button" className="ghost" aria-label={`${card.name} 앞으로 옮기기`} disabled={!at} onClick={() => moveUp(p)}><UpIcon /></button>
+                  <button type="button" className="ghost" aria-label={`${card.name} 빼기`} onClick={() => void save((api) => api.removePlan(p.id))}><CrossIcon /></button>
                 </li>
               );
             })}
@@ -318,7 +359,7 @@ export function Today() {
           onClose={() => setCreating(null)}
         />
       )}
-      {stopping && active?.phase === 'focus' && <StopDialog timer={active} onClose={() => setStopping(false)} />}
+      {stopping && active?.phase === 'focus' && <StopDialog timer={active} symbol={symbolOf(active.subjectId, subjects)} count={pile.length} onClose={() => setStopping(false)} />}
     </div>
   );
 }

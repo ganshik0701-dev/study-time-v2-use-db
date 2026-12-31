@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { Chip } from '../components/CardArt';
 import { Confirm, Dialog } from '../components/Dialog';
+import { Switch, TimeField } from '../components/Fields';
 import { TypeEditor } from '../components/TypeEditor';
 import { errorMessage } from '../lib/api';
 import { isDemo, useAuth } from '../lib/auth';
 import { useApi, useEngine, useSave, useSettings, useSubjects } from '../lib/session';
+import { pathOf } from '../lib/symbols';
 import { clampInt } from '../lib/time';
 import { toast } from '../lib/toast';
 import type { Settings as SettingsRow, Subject } from '../lib/types';
@@ -27,28 +30,17 @@ function Defaults({ settings }: { settings: SettingsRow }) {
       <div>
         <p className="hint">새 카드와 빠른 시작에 쓰여요. 이미 만든 카드는 각 카드의 설정에서 바꾸세요.</p>
         <div className="two">
-          <label>공부(분)
-            <input type="number" min={1} max={180} value={focus} onChange={(e) => setFocus(e.target.value)} onBlur={() => { const n = clampInt(focus, 1, 180); setFocus(String(n)); if (n !== settings.focus_minutes) put({ focus_minutes: n }); }} />
-          </label>
-          <label>휴식(분)
-            <input type="number" min={1} max={60} value={rest} onChange={(e) => setRest(e.target.value)} onBlur={() => { const n = clampInt(rest, 1, 60); setRest(String(n)); if (n !== settings.break_minutes) put({ break_minutes: n }); }} />
-          </label>
+          <TimeField label="공부 시간" value={focus} max={180} step={5} presets={[25, 40, 50]} onChange={setFocus} onCommit={(n) => n !== settings.focus_minutes && put({ focus_minutes: n })} />
+          <TimeField label="휴식 시간" value={rest} max={60} step={1} presets={[5, 10, 15]} onChange={setRest} onCommit={(n) => n !== settings.break_minutes && put({ break_minutes: n })} />
         </div>
-        {([['알림음', 'sound_enabled'], ['브라우저 알림', 'notify_enabled']] as const).map(([label, key]) => (
-          <div key={key} className="row between">
-            <span>{label}</span>
-            <button
-              type="button" role="switch" aria-checked={settings[key]} aria-label={label} className={settings[key] ? 'switch on' : 'switch'}
-              onClick={() => {
-                const on = !settings[key];
-                if (key === 'notify_enabled' && on) void askNotification().then((p) => p !== 'granted' && toast('브라우저에서 알림이 막혀 있어요. 사이트 설정에서 허용해 주세요.', true));
-                put({ [key]: on });
-              }}
-            >
-              {settings[key] ? '켜짐' : '꺼짐'}
-            </button>
-          </div>
-        ))}
+        <Switch label="알림음" hint="시간이 끝나면 소리로 알려요" on={settings.sound_enabled} onChange={(sound_enabled) => put({ sound_enabled })} />
+        <Switch
+          label="브라우저 알림" hint="다른 창을 보고 있어도 알려요" on={settings.notify_enabled}
+          onChange={(notify_enabled) => {
+            if (notify_enabled) void askNotification().then((p) => p !== 'granted' && toast('브라우저에서 알림이 막혀 있어요. 사이트 설정에서 허용해 주세요.', true));
+            put({ notify_enabled });
+          }}
+        />
         <label className="row between">시간대
           <select value={settings.timezone} onChange={(e) => put({ timezone: e.target.value })}>
             {zones.map(([z, name]) => <option key={z} value={z}>{name}</option>)}
@@ -69,7 +61,7 @@ function Types() {
       <div>
         {subjects.filter((s) => !s.archived_at).map((s) => (
           <div key={s.id} className="row">
-            <span className="dot" style={{ background: s.color }} />
+            <Chip color={s.color} symbol={pathOf(s.symbol)} big />
             <b className="grow">{s.name}</b>
             <button type="button" className="btn small" aria-label={`${s.name} 수정·삭제`} onClick={() => setEditing(s)}>수정·삭제</button>
           </div>

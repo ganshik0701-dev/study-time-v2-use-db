@@ -1,6 +1,7 @@
 import { ApiError, type Api } from './api';
+import { SYMBOLS } from './symbols';
 import { addDays, zonedDate } from './time';
-import type { Card, GroupStat, PlanItem, Session, Settings, Subject } from './types';
+import type { Card, DaySubjectStat, GroupStat, PlanItem, Session, Settings, Subject } from './types';
 
 // 체험 모드: Supabase 설정이 없을 때 이 브라우저에만 저장한다.
 interface Data {
@@ -14,9 +15,9 @@ interface Data {
 const KEY = 'st2.demo';
 
 function seed(timezone: string): Data {
-  const math: Subject = { id: crypto.randomUUID(), name: '수학', color: '#8FD3FF', archived_at: null };
-  const eng: Subject = { id: crypto.randomUUID(), name: '영어', color: '#FFB8D2', archived_at: null };
-  const situation: Subject = { id: crypto.randomUUID(), name: '상황', color: '#9BE3B4', archived_at: null };
+  const math: Subject = { id: crypto.randomUUID(), name: '수학', color: '#8FD3FF', symbol: 'diamond', archived_at: null };
+  const eng: Subject = { id: crypto.randomUUID(), name: '영어', color: '#FFB8D2', symbol: 'circle', archived_at: null };
+  const situation: Subject = { id: crypto.randomUUID(), name: '상황', color: '#9BE3B4', symbol: 'triangle', archived_at: null };
   const card = (name: string, subject: Subject, focus: number, rest: number, color: string): Card => ({
     id: crypto.randomUUID(), name, subject_id: subject.id, focus_minutes: focus, break_minutes: rest,
     color, sound_enabled: true, notify_enabled: false, note: '', archived_at: null,
@@ -43,6 +44,8 @@ export function demoApi(storage: Storage, timezone: string): Api {
     if (saved) {
       const data = JSON.parse(saved) as Data;
       for (const s of data.sessions) s.stacked ??= s.completed;
+      // 문양을 고를 수 없던 때의 유형은 그때 보이던 문양을 그대로 쓴다.
+      data.subjects.forEach((s, i) => (s.symbol ??= SYMBOLS[i % 5]![0]));
       return data;
     }
     const data = seed(timezone);
@@ -86,10 +89,10 @@ export function demoApi(storage: Storage, timezone: string): Api {
     updateSettings: (patch) => write((d) => Object.assign(d.settings, patch)),
 
     listSubjects: async () => read().subjects,
-    addSubject: (name, color) =>
+    addSubject: (input) =>
       write((d) => {
-        checkName(d, name);
-        d.subjects.push({ id: crypto.randomUUID(), name, color, archived_at: null });
+        checkName(d, input.name);
+        d.subjects.push({ ...input, id: crypto.randomUUID(), archived_at: null });
       }),
     deleteSubject: (id) =>
       write((d) => {
@@ -164,6 +167,18 @@ export function demoApi(storage: Storage, timezone: string): Api {
         });
       }
       return rows;
+    },
+    async getDailyBySubject(from, to) {
+      const d = read();
+      const map = new Map<string, DaySubjectStat>();
+      for (const s of between(d, from, to)) {
+        const day = dayOf(d, s);
+        const subject_id = d.subjects.some((x) => x.id === s.subject_id) ? s.subject_id : null;
+        const row = map.get(`${day}/${subject_id}`) ?? { day, subject_id, focus_seconds: 0 };
+        row.focus_seconds += s.focused_seconds;
+        map.set(`${day}/${subject_id}`, row);
+      }
+      return [...map.values()].sort((a, b) => a.day.localeCompare(b.day));
     },
     async getBySubject(from, to) {
       const d = read();

@@ -42,6 +42,7 @@ erDiagram
         uuid user_id FK
         text name
         text color
+        text symbol
         timestamptz archived_at
     }
     TIMER_CARDS {
@@ -87,7 +88,7 @@ erDiagram
 `legacy_*`는 v1에서 가져온 누적값입니다. v1에는 날짜가 없으므로 **전체 누적에만** 더하고 일/주/월 통계에는 넣지 않습니다.
 
 ### subjects: 유형
-카드의 유형입니다. 과목과 상황을 모두 담습니다. 보관(`archived_at`)하면 지난 통계에 이름이 남고, 삭제하면 카드와 세션의 `subject_id`가 비워져 미분류가 됩니다. 보관하지 않은 유형끼리는 대소문자 구분 없이 이름이 겹칠 수 없습니다.
+카드의 유형입니다. 과목과 상황을 모두 담습니다. `symbol`은 카드에 그릴 문양의 이름(예: `flask`)이며, 도형은 화면 코드(`src/lib/symbols.ts`)에 있습니다. 화면이 모르는 값이면 미분류 문양으로 그립니다. 보관(`archived_at`)하면 지난 통계에 이름이 남고, 삭제하면 카드와 세션의 `subject_id`가 비워져 미분류가 됩니다. 보관하지 않은 유형끼리는 대소문자 구분 없이 이름이 겹칠 수 없습니다.
 
 ### timer_cards: 타이머 카드
 저장해 두고 쓰는 타이머입니다. 시간, 색, 알림음, 알림을 카드마다 따로 저장합니다. 새 카드를 만들 때 `user_settings`의 기본값을 복사하며, 이후 기본값을 바꿔도 기존 카드에는 영향이 없습니다. `note`는 이어할 내용입니다. 보관은 `archived_at`으로 표시하고, 삭제하면 행을 지웁니다.
@@ -132,6 +133,7 @@ create table public.subjects (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   name text not null check (char_length(btrim(name)) between 1 and 40),
   color text not null default '#DA7756' check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  symbol text not null default 'diamond' check (symbol ~ '^[a-z]{1,20}$'),
   archived_at timestamptz,
   created_at timestamptz not null default now(),
   unique (id, user_id)
@@ -254,8 +256,8 @@ grant update (timezone, focus_minutes, break_minutes, sound_enabled, notify_enab
   legacy_focus_seconds, legacy_session_count) on public.user_settings to authenticated;
 
 grant select, delete on public.subjects to authenticated;
-grant insert (name, color) on public.subjects to authenticated;
-grant update (name, color, archived_at) on public.subjects to authenticated;
+grant insert (name, color, symbol) on public.subjects to authenticated;
+grant update (name, color, symbol, archived_at) on public.subjects to authenticated;
 
 grant select, delete on public.timer_cards to authenticated;
 grant insert (subject_id, name, focus_minutes, break_minutes, color,
@@ -315,6 +317,26 @@ begin
     group by g.d order by g.d;
 end $$;
 
+create function public.get_daily_subject_stats(p_from date, p_to date)
+returns table (day date, subject_id uuid, focus_seconds bigint)
+language plpgsql stable security invoker set search_path = '' as $$
+declare tz text;
+begin
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 366 then
+    raise exception 'invalid date range' using errcode = '22023';
+  end if;
+  select u.timezone into tz from public.user_settings u
+    where u.user_id = (select auth.uid());
+  return query
+    select (s.started_at at time zone tz)::date, s.subject_id, sum(s.focused_seconds)::bigint
+    from public.study_sessions s
+    where s.user_id = (select auth.uid())
+      and s.started_at >= (p_from::timestamp at time zone tz)
+      and s.started_at < ((p_to + 1)::timestamp at time zone tz)
+    group by 1, 2
+    order by 1, 3 desc;
+end $$;
+
 create function public.get_subject_stats(p_from date, p_to date)
 returns table (subject_id uuid, name text, color text,
                focus_seconds bigint, completed_count bigint)
@@ -372,10 +394,12 @@ end $$;
 
 revoke execute on function public.handle_new_user(), public.touch_updated_at(),
   public.get_summary(), public.get_daily_stats(date, date),
+  public.get_daily_subject_stats(date, date),
   public.get_subject_stats(date, date), public.get_card_stats(date, date),
   public.delete_my_account()
   from public, anon, authenticated;
 grant execute on function public.get_summary(), public.get_daily_stats(date, date),
+  public.get_daily_subject_stats(date, date),
   public.get_subject_stats(date, date), public.get_card_stats(date, date),
   public.delete_my_account() to authenticated;
 ```

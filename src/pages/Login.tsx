@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { isDemo, useAuth } from '../lib/auth';
+import { pathOf, pattern } from '../lib/symbols';
+
+const DECO = [['#9BE3B4', 'triangle'], ['#FFB8D2', 'circle'], ['#8FD3FF', 'diamond']] as const;
 
 export function Login() {
   const { signIn } = useAuth();
@@ -19,7 +22,7 @@ export function Login() {
   return (
     <main className="login">
       <div className="login-cards" aria-hidden="true">
-        <span style={{ background: '#9BE3B4' }} /><span style={{ background: '#FFB8D2' }} /><span style={{ background: '#8FD3FF' }} />
+        {DECO.map(([color, symbol]) => <span key={color} style={{ backgroundColor: color, backgroundImage: pattern(pathOf(symbol), 40) }} />)}
       </div>
       <h1>스터디 타임</h1>
       <p className="lead">카드를 한 장씩 놓아 공부하고, 끝낸 카드를 쌓아 보세요.</p>

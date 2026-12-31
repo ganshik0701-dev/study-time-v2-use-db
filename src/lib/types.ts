@@ -12,8 +12,12 @@ export interface Subject {
   id: string;
   name: string;
   color: string;
+  /** 문양. lib/symbols.ts의 값 */
+  symbol: string;
   archived_at: string | null;
 }
+
+export type SubjectInput = Pick<Subject, 'name' | 'color' | 'symbol'>;
 
 export interface CardInput {
   name: string;
@@ -68,6 +72,13 @@ export interface DayStat {
   day: string;
   focus_seconds: number;
   completed_count: number;
+}
+
+/** 하루 동안 한 유형을 공부한 시간. 기록이 없는 날은 빠진다. */
+export interface DaySubjectStat {
+  day: string;
+  subject_id: string | null;
+  focus_seconds: number;
 }
 
 export interface GroupStat {
