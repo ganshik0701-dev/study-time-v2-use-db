@@ -33,6 +33,7 @@ React, Vite, TypeScript / Supabase / Cloudflare Pages
 | [09 화면 설계](docs/09-screens.md) | 이동 흐름, 화면 디자인 |
 | [10 기술 결정](docs/10-decisions.md) | 선택 이유와 대안 |
 | [11 테스트 계획](docs/11-test-plan.md) | 테스트와 완료 조건 |
+| [12 디자인 개선 근거](docs/12-design-rationale.md) | 개선 전후 비교와 이유(승인 대기) |
 | [개발 규칙](CONTRIBUTING.md) | 브랜치, 커밋, 코드 |
 
 ## 실행 방법
